@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Dauerbenachrichtigung, aufgeklappt: Titel, Text und Balken mit Auto (als gezeichnetes Bild). -->
+<!-- Dauerbenachrichtigung, aufgeklappt: Titel, Text, Balken mit Auto (als gezeichnetes Bild)
+     und die beiden Knöpfe. "Panne +1" steht links, "Dienstende" bewusst weit weg am rechten
+     Rand und in Rot, damit man sich nicht vertippt. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -28,4 +30,38 @@
         android:layout_marginTop="4dp"
         android:importantForAccessibility="no"
         android:scaleType="fitStart" />
+
+    <RelativeLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:layout_marginBottom="4dp">
+
+        <TextView
+            android:id="@+id/notif_btn_panne"
+            android:layout_width="wrap_content"
+            android:layout_height="46dp"
+            android:layout_alignParentStart="true"
+            android:background="@drawable/notif_button"
+            android:gravity="center"
+            android:minWidth="132dp"
+            android:paddingHorizontal="20dp"
+            android:text="@string/notif_action_panne"
+            android:textColor="@color/notif_button_text"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/notif_btn_end"
+            android:layout_width="wrap_content"
+            android:layout_height="46dp"
+            android:layout_alignParentEnd="true"
+            android:background="@drawable/notif_button_end"
+            android:gravity="center"
+            android:paddingHorizontal="16dp"
+            android:text="@string/notif_action_end"
+            android:textColor="@color/notif_button_end_text"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+    </RelativeLayout>
 </LinearLayout>

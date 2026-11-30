@@ -58,7 +58,8 @@ object Notifications {
 
     /**
      * Dauerbenachrichtigung des Hintergrund-Dienstes: Fortschritt in Prozent, Balken mit Auto,
-     * dazu die Knöpfe "Panne +1" und "Dienstende" – ohne die App öffnen zu müssen.
+     * dazu (aufgeklappt) die Knöpfe "Panne +1" links und "Dienstende" rechts – ohne die App
+     * öffnen zu müssen.
      */
     fun ongoing(context: Context, shift: Shift?, now: Long = System.currentTimeMillis()): Notification {
         val builder = NotificationCompat.Builder(context, CHANNEL_PROGRESS)
@@ -92,32 +93,30 @@ object Notifications {
             shift.pannen,
         )
 
-        builder
-            .setContentTitle(title)
-            .setContentText(text)
-            .addAction(
-                0,
-                context.getString(R.string.notif_action_panne),
-                actionIntent(context, NotificationActionReceiver.ACTION_ADD_PANNE, 201),
-            )
-            .addAction(
-                0,
-                context.getString(R.string.notif_action_end),
-                actionIntent(context, NotificationActionReceiver.ACTION_END_SHIFT, 202),
-            )
-
         // Der Balken mit dem Auto wird als Bild gezeichnet. So ist das Auto auf jeder
         // Android-Version zu sehen – auch in der zugeklappten Benachrichtigung.
         val fraction = ShiftMath.barFraction(elapsed)
         val collapsedTitle = context.getString(R.string.notif_ongoing_title_collapsed, percent, shift.pannen)
+        val collapsed = carBarView(context, R.layout.notification_shift, collapsedTitle, null, fraction, overtime, barHeightDp = 22)
+        val expanded = carBarView(context, R.layout.notification_shift_big, title, text, fraction, overtime, barHeightDp = 38)
+
+        // Die Knöpfe liegen in der eigenen Ansicht statt in Androids Knopfzeile, weil Android
+        // seine Knöpfe immer direkt nebeneinander setzt: "Panne +1" links, "Dienstende" rechts.
+        expanded.setOnClickPendingIntent(
+            R.id.notif_btn_panne,
+            actionIntent(context, NotificationActionReceiver.ACTION_ADD_PANNE, 201),
+        )
+        expanded.setOnClickPendingIntent(
+            R.id.notif_btn_end,
+            actionIntent(context, NotificationActionReceiver.ACTION_END_SHIFT, 202),
+        )
+
         return builder
+            .setContentTitle(title)
+            .setContentText(text)
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-            .setCustomContentView(
-                carBarView(context, R.layout.notification_shift, collapsedTitle, null, fraction, overtime, barHeightDp = 22)
-            )
-            .setCustomBigContentView(
-                carBarView(context, R.layout.notification_shift_big, title, text, fraction, overtime, barHeightDp = 38)
-            )
+            .setCustomContentView(collapsed)
+            .setCustomBigContentView(expanded)
             .build()
     }
 

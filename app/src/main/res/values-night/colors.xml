@@ -2,4 +2,11 @@
 <resources>
     <color name="progress_normal">#66BB6A</color>
     <color name="progress_over">#FF8A3D</color>
+
+    <!-- Knöpfe in der Dauerbenachrichtigung (dunkles Design) -->
+    <color name="notif_button_fill">#29FFFFFF</color>
+    <color name="notif_button_text">#ECEFF1</color>
+    <color name="notif_button_end_fill">#40EF5350</color>
+    <color name="notif_button_end_text">#FFAB9F</color>
+    <color name="notif_button_ripple">#33FFFFFF</color>
 </resources>

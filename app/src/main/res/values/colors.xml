@@ -11,4 +11,11 @@
     <!-- Fortschrittsbalken: normal und ab 100 % (Überstunden) -->
     <color name="progress_normal">#2E7D32</color>
     <color name="progress_over">#E65100</color>
+
+    <!-- Knöpfe in der Dauerbenachrichtigung (helles Design) -->
+    <color name="notif_button_fill">#1F37474F</color>
+    <color name="notif_button_text">#263238</color>
+    <color name="notif_button_end_fill">#24C62828</color>
+    <color name="notif_button_end_text">#B71C1C</color>
+    <color name="notif_button_ripple">#33000000</color>
 </resources>

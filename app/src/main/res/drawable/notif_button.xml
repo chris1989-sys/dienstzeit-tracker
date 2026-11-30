@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Knopf "Panne +1" in der Benachrichtigung -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/notif_button_ripple">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="23dp" />
+            <solid android:color="@color/notif_button_fill" />
+        </shape>
+    </item>
+</ripple>
