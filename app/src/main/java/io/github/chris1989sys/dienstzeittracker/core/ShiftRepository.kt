@@ -27,6 +27,7 @@ class ShiftRepository(context: Context, private val dao: ShiftDao) {
         if (dao.getActive() != null) return@withLock null
         val id = dao.insert(Shift(startMillis = now)) // Pannen-Zähler beginnt bei 0
         Notifications.cancelMilestones(app)
+        Notifications.cancelEnded(app)
         Alarms.schedule(app, now)
         ShiftService.start(app)
         dao.getById(id)
@@ -45,6 +46,7 @@ class ShiftRepository(context: Context, private val dao: ShiftDao) {
         val shift = dao.getById(id) ?: return@withLock false
         if (shift.endMillis == null) return@withLock false
         dao.reopen(id)
+        Notifications.cancelEnded(app)
         Alarms.schedule(app, shift.startMillis)
         ShiftService.start(app)
         true

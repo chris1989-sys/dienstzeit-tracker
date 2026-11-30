@@ -60,7 +60,12 @@
     <string name="notif_ongoing_title_plain">Dienst läuft</string>
     <string name="notif_ongoing_title">Dienst läuft · %1$d %%</string>
     <string name="notif_ongoing_title_over">Dienst läuft · %1$d %% (Überstunden)</string>
-    <string name="notif_ongoing_text">Seit %1$s Uhr · %2$s Std.</string>
+    <string name="notif_ongoing_text">Seit %1$s Uhr · %2$s Std. · Pannen: %3$d</string>
+    <string name="notif_ongoing_title_collapsed">Dienst läuft · %1$d %% · Pannen: %2$d</string>
+    <string name="notif_action_panne">Panne +1</string>
+    <string name="notif_action_end">Dienstende</string>
+    <string name="notif_ended_title">Dienst beendet</string>
+    <string name="notif_ended_text">%1$s Std. · Pannen: %2$d · in der Historie gespeichert</string>
     <string name="notif_half_title">Halbzeit</string>
     <string name="notif_half_text">Die Hälfte hast du geschafft, weiter so.</string>
     <string name="notif_last_hour_title">Fast geschafft</string>

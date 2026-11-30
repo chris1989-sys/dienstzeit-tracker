@@ -30,6 +30,9 @@ Spätere Versionen findet die App selbst („Update verfügbar“) und installie
 - **Historie** aller Schichten (Datum, Beginn, Ende, Dauer, Pannen), unbegrenzt gespeichert.
 - **Zuverlässig im Hintergrund**: Vordergrund-Dienst mit Dauerbenachrichtigung, System-Wecker
   als Sicherheitsnetz, Fortsetzen nach einem Neustart des Handys.
+- **Bedienung aus der Benachrichtigung**: Die Dauerbenachrichtigung zeigt den Balken mit dem
+  Auto und hat die Knöpfe „Panne +1“ und „Dienstende“ (mit „Rückgängig“) – die App muss dafür
+  nicht geöffnet werden.
 - **Hilfe-Seite** mit direkten Sprüngen in die Benachrichtigungs- und Akku-Einstellungen.
 - **Update-Check** über die GitHub-Releases dieses Projekts.
 

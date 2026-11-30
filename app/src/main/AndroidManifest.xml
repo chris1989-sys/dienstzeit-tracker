@@ -84,6 +84,11 @@
             android:name=".receiver.AlarmReceiver"
             android:exported="false" />
 
+        <!-- Knöpfe "Panne +1", "Dienstende" und "Rückgängig" in den Benachrichtigungen. -->
+        <receiver
+            android:name=".receiver.NotificationActionReceiver"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

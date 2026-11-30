@@ -6,11 +6,15 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import io.github.chris1989sys.dienstzeittracker.R
 import io.github.chris1989sys.dienstzeittracker.data.Shift
+import io.github.chris1989sys.dienstzeittracker.receiver.NotificationActionReceiver
+import io.github.chris1989sys.dienstzeittracker.ui.CarBar
 import io.github.chris1989sys.dienstzeittracker.ui.MainActivity
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -26,6 +30,10 @@ object Notifications {
     private const val ID_HALF = 2
     private const val ID_LAST_HOUR = 3
     private const val ID_AUTO_END = 4
+    private const val ID_ENDED = 5
+
+    /** So lange bleibt "Dienst beendet – Rückgängig" nach einem Dienstende aus der Benachrichtigung stehen. */
+    private const val ENDED_TIMEOUT_MS = 2 * 60_000L
 
     fun createChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -48,7 +56,10 @@ object Notifications {
         manager.createNotificationChannels(listOf(progress, hints))
     }
 
-    /** Dauerbenachrichtigung des Hintergrund-Dienstes mit dem aktuellen Fortschritt in Prozent. */
+    /**
+     * Dauerbenachrichtigung des Hintergrund-Dienstes: Fortschritt in Prozent, Balken mit Auto,
+     * dazu die Knöpfe "Panne +1" und "Dienstende" – ohne die App öffnen zu müssen.
+     */
     fun ongoing(context: Context, shift: Shift?, now: Long = System.currentTimeMillis()): Notification {
         val builder = NotificationCompat.Builder(context, CHANNEL_PROGRESS)
             .setSmallIcon(R.drawable.ic_stat_car)
@@ -67,17 +78,46 @@ object Notifications {
 
         val elapsed = ShiftMath.elapsedMs(shift.startMillis, now)
         val percent = ShiftMath.percent(elapsed)
-        val title = if (ShiftMath.isOvertime(elapsed)) {
+        val overtime = ShiftMath.isOvertime(elapsed)
+        val title = if (overtime) {
             context.getString(R.string.notif_ongoing_title_over, percent)
         } else {
             context.getString(R.string.notif_ongoing_title, percent)
         }
         val startTime = SimpleDateFormat("HH:mm", Locale.GERMANY).format(Date(shift.startMillis))
-        val text = context.getString(R.string.notif_ongoing_text, startTime, ShiftMath.formatDuration(elapsed))
-        return builder
+        val text = context.getString(
+            R.string.notif_ongoing_text,
+            startTime,
+            ShiftMath.formatDuration(elapsed),
+            shift.pannen,
+        )
+
+        builder
             .setContentTitle(title)
             .setContentText(text)
-            .setProgress(100, percent.coerceAtMost(100), false)
+            .addAction(
+                0,
+                context.getString(R.string.notif_action_panne),
+                actionIntent(context, NotificationActionReceiver.ACTION_ADD_PANNE, 201),
+            )
+            .addAction(
+                0,
+                context.getString(R.string.notif_action_end),
+                actionIntent(context, NotificationActionReceiver.ACTION_END_SHIFT, 202),
+            )
+
+        // Der Balken mit dem Auto wird als Bild gezeichnet. So ist das Auto auf jeder
+        // Android-Version zu sehen – auch in der zugeklappten Benachrichtigung.
+        val fraction = ShiftMath.barFraction(elapsed)
+        val collapsedTitle = context.getString(R.string.notif_ongoing_title_collapsed, percent, shift.pannen)
+        return builder
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(
+                carBarView(context, R.layout.notification_shift, collapsedTitle, null, fraction, overtime, barHeightDp = 22)
+            )
+            .setCustomBigContentView(
+                carBarView(context, R.layout.notification_shift_big, title, text, fraction, overtime, barHeightDp = 38)
+            )
             .build()
     }
 
@@ -90,6 +130,40 @@ object Notifications {
     fun showAutoEnded(context: Context) =
         showHint(context, ID_AUTO_END, context.getString(R.string.notif_auto_end_title), context.getString(R.string.notif_auto_end_text))
 
+    /**
+     * Nach "Dienstende" aus der Benachrichtigung: stille Bestätigung mit "Rückgängig", falls man
+     * sich vertippt hat (entspricht der Rückgängig-Leiste in der App). Verschwindet von selbst.
+     */
+    fun showEnded(context: Context, shift: Shift) {
+        val duration = ShiftMath.formatDuration((shift.endMillis ?: shift.startMillis) - shift.startMillis)
+        val text = context.getString(R.string.notif_ended_text, duration, shift.pannen)
+        val undo = Intent(context, NotificationActionReceiver::class.java)
+            .setAction(NotificationActionReceiver.ACTION_UNDO_END)
+            .putExtra(NotificationActionReceiver.EXTRA_SHIFT_ID, shift.id)
+        val notification = NotificationCompat.Builder(context, CHANNEL_PROGRESS)
+            .setSmallIcon(R.drawable.ic_stat_car)
+            .setColor(ContextCompat.getColor(context, R.color.brand_yellow))
+            .setContentTitle(context.getString(R.string.notif_ended_title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setAutoCancel(true)
+            .setTimeoutAfter(ENDED_TIMEOUT_MS)
+            .setContentIntent(openApp(context))
+            .addAction(
+                0,
+                context.getString(R.string.undo),
+                PendingIntent.getBroadcast(
+                    context,
+                    203,
+                    undo,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                ),
+            )
+            .build()
+        post(context, ID_ENDED, notification)
+    }
+
     /** Alte Hinweise entfernen (bei Dienstbeginn und Dienstende von Hand). */
     fun cancelMilestones(context: Context) {
         val manager = NotificationManagerCompat.from(context)
@@ -98,6 +172,8 @@ object Notifications {
     }
 
     fun cancelAutoEnded(context: Context) = NotificationManagerCompat.from(context).cancel(ID_AUTO_END)
+
+    fun cancelEnded(context: Context) = NotificationManagerCompat.from(context).cancel(ID_ENDED)
 
     fun areEnabled(context: Context): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled()
 
@@ -114,13 +190,50 @@ object Notifications {
             .setAutoCancel(true)
             .setContentIntent(openApp(context))
             .build()
+        post(context, id, notification)
+    }
+
+    private fun post(context: Context, id: Int, notification: Notification) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
         try {
             manager.notify(id, notification)
         } catch (e: SecurityException) {
-            // Berechtigung wurde in genau diesem Moment entzogen – dann eben kein Hinweis.
+            // Berechtigung wurde in genau diesem Moment entzogen – dann eben keine Meldung.
         }
+    }
+
+    /** Eigene Ansicht der Dauerbenachrichtigung mit gezeichnetem Balken samt Auto. */
+    private fun carBarView(
+        context: Context,
+        layoutId: Int,
+        title: String,
+        text: String?,
+        fraction: Float,
+        overtime: Boolean,
+        barHeightDp: Int,
+    ): RemoteViews {
+        val metrics = context.resources.displayMetrics
+        // Ungefähre Breite des Inhalts einer Benachrichtigung (ab Android 12 ist er neben dem
+        // App-Symbol eingerückt). Das Bild wird unverzerrt eingepasst, falls es nicht genau stimmt.
+        val marginDp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 104 else 48
+        val width = (minOf(metrics.widthPixels, metrics.heightPixels) - marginDp * metrics.density).toInt().coerceIn(240, 1400)
+        val height = (barHeightDp * metrics.density).toInt().coerceAtLeast(24)
+        return RemoteViews(context.packageName, layoutId).apply {
+            setTextViewText(R.id.notif_title, title)
+            if (text != null) setTextViewText(R.id.notif_text, text)
+            setImageViewBitmap(R.id.notif_bar, CarBar.bitmap(context, width, height, fraction, overtime))
+        }
+    }
+
+    private fun actionIntent(context: Context, action: String, requestCode: Int): PendingIntent {
+        val intent = Intent(context, NotificationActionReceiver::class.java).setAction(action)
+        return PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     private fun openApp(context: Context): PendingIntent {

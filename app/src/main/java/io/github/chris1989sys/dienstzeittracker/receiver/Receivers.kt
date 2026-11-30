@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import io.github.chris1989sys.dienstzeittracker.core.Alarms
+import io.github.chris1989sys.dienstzeittracker.core.Notifications
 import io.github.chris1989sys.dienstzeittracker.service.ShiftService
 import io.github.chris1989sys.dienstzeittracker.shiftRepository
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +34,43 @@ class AlarmReceiver : BroadcastReceiver() {
 
     companion object {
         const val ACTION_TICK = "io.github.chris1989sys.dienstzeittracker.action.TICK"
+    }
+}
+
+/**
+ * Knöpfe der Dauerbenachrichtigung: "Panne +1" und "Dienstende" wirken genau wie in der App,
+ * ohne dass sie geöffnet werden muss. Dazu "Rückgängig" nach einem Dienstende.
+ */
+class NotificationActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val pending = goAsync()
+        val app = context.applicationContext
+        CoroutineScope(Dispatchers.Default).launch {
+            try {
+                val repository = app.shiftRepository
+                when (intent.action) {
+                    // Der Dienst beobachtet die Datenbank und zeigt den neuen Stand sofort an.
+                    ACTION_ADD_PANNE -> repository.changePannen(+1)
+                    ACTION_END_SHIFT -> repository.endShift()?.let { Notifications.showEnded(app, it) }
+                    ACTION_UNDO_END -> {
+                        val id = intent.getLongExtra(EXTRA_SHIFT_ID, -1L)
+                        if (id > 0) repository.undoEnd(id)
+                        Notifications.cancelEnded(app)
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w("Receivers", "Aktion aus der Benachrichtigung fehlgeschlagen", e)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    companion object {
+        const val ACTION_ADD_PANNE = "io.github.chris1989sys.dienstzeittracker.action.ADD_PANNE"
+        const val ACTION_END_SHIFT = "io.github.chris1989sys.dienstzeittracker.action.END_SHIFT"
+        const val ACTION_UNDO_END = "io.github.chris1989sys.dienstzeittracker.action.UNDO_END"
+        const val EXTRA_SHIFT_ID = "shift_id"
     }
 }
 
