@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand_yellow">#FFCC00</color>
+    <color name="brand_ink">#1B1B1B</color>
+    <color name="brand_slate">#37474F</color>
+    <color name="icon_background">#1F2A37</color>
+
+    <color name="stop_red">#C62828</color>
+    <color name="on_stop_red">#FFFFFF</color>
+
+    <!-- Fortschrittsbalken: normal und ab 100 % (Überstunden) -->
+    <color name="progress_normal">#2E7D32</color>
+    <color name="progress_over">#E65100</color>
+</resources>

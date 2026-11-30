@@ -1,0 +1,25 @@
+# Build-Ausgaben
+.gradle/
+.kotlin/
+build/
+app/build/
+release-out/
+*.apk
+*.aab
+
+# Lokale Einstellungen / IDE
+local.properties
+.idea/
+*.iml
+captures/
+.cxx/
+.externalNativeBuild/
+
+# Signatur-Schlüssel und Zugangsdaten gehören NIE ins Repository.
+# (Sie liegen ohnehin außerhalb des Projektordners, das hier ist nur das Sicherheitsnetz.)
+*.jks
+*.keystore
+*.p12
+*.pfx
+keystore.properties
+signing.properties

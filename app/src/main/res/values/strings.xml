@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Dienstzeit Tracker</string>
+    <string name="action_help">Hilfe</string>
+    <string name="action_back">Zurück</string>
+
+    <!-- Startseite -->
+    <string name="shift_start">Dienstbeginn</string>
+    <string name="shift_end">Dienstende</string>
+    <string name="status_idle">Kein Dienst aktiv</string>
+    <string name="status_running">Dienst läuft seit %1$s Uhr</string>
+    <string name="percent_value">%1$d %%</string>
+    <string name="time_running">%1$s Std. von 8:00 Std.</string>
+    <string name="time_over">%1$s Std. · Überstunden: %2$s Std.</string>
+    <string name="time_idle_last">Letzter Dienst: %1$s, %2$s Std.</string>
+    <string name="info_running">100 %% um %1$s Uhr · automatisches Dienstende um %2$s Uhr</string>
+    <string name="info_idle">Tippe auf „Dienstbeginn“, sobald deine Schicht startet.</string>
+    <string name="progress_description">Fortschritt %1$d Prozent</string>
+
+    <string name="pannen_title">Pannen heute</string>
+    <string name="pannen_minus">Eine Panne weniger</string>
+    <string name="pannen_plus">Eine Panne mehr</string>
+    <string name="pannen_hint_running">Wird mit der Schicht gespeichert.</string>
+    <string name="pannen_hint_idle">Zählt ab dem nächsten Dienstbeginn wieder von 0.</string>
+
+    <string name="snack_ended">Dienst beendet (%1$s Std.) und in der Historie gespeichert.</string>
+    <string name="undo">Rückgängig</string>
+    <string name="snack_notifications_off">Benachrichtigungen sind ausgeschaltet – Hinweise kommen so nicht an.</string>
+    <string name="snack_notifications_action">Einschalten</string>
+    <string name="version_label">Version %1$s</string>
+
+    <!-- Historie -->
+    <string name="history_button">Historie</string>
+    <string name="history_title">Historie</string>
+    <string name="history_empty">Noch keine Schichten gespeichert.</string>
+    <string name="history_time">%1$s – %2$s Uhr</string>
+    <string name="history_time_next_day">%1$s – %2$s Uhr (Folgetag)</string>
+    <string name="history_duration">Dauer: %1$s Std. (%2$d %%)</string>
+    <string name="history_pannen">Pannen: %1$d</string>
+    <string name="history_auto">Automatisch nach 10 Stunden beendet</string>
+
+    <!-- Update -->
+    <string name="update_check">Nach Updates suchen</string>
+    <string name="update_checking">Suche nach Updates …</string>
+    <string name="update_available">Update verfügbar – Version %1$s</string>
+    <string name="update_install">Herunterladen und installieren</string>
+    <string name="update_install_again">Installation erneut öffnen</string>
+    <string name="update_downloading">Wird heruntergeladen … %1$d %%</string>
+    <string name="update_ready">Download fertig. Tippe im Android-Dialog auf „Aktualisieren“.</string>
+    <string name="update_none">Du hast die neueste Version (%1$s).</string>
+    <string name="update_check_failed">Update-Suche nicht möglich. Bitte Internetverbindung prüfen.</string>
+    <string name="update_download_failed">Download fehlgeschlagen. Bitte später noch einmal versuchen.</string>
+    <string name="update_install_failed">Die Installation konnte nicht geöffnet werden.</string>
+
+    <!-- Benachrichtigungen -->
+    <string name="channel_progress_name">Laufender Dienst</string>
+    <string name="channel_progress_desc">Dauerbenachrichtigung mit dem Fortschritt der Schicht</string>
+    <string name="channel_hints_name">Hinweise zur Schicht</string>
+    <string name="channel_hints_desc">Halbzeit, letzte Stunde und automatisches Dienstende</string>
+    <string name="notif_ongoing_title_plain">Dienst läuft</string>
+    <string name="notif_ongoing_title">Dienst läuft · %1$d %%</string>
+    <string name="notif_ongoing_title_over">Dienst läuft · %1$d %% (Überstunden)</string>
+    <string name="notif_ongoing_text">Seit %1$s Uhr · %2$s Std.</string>
+    <string name="notif_half_title">Halbzeit</string>
+    <string name="notif_half_text">Die Hälfte hast du geschafft, weiter so.</string>
+    <string name="notif_last_hour_title">Fast geschafft</string>
+    <string name="notif_last_hour_text">Nur noch 1 Stunde, gleich ist Feierabend.</string>
+    <string name="notif_auto_end_title">Dienst automatisch beendet</string>
+    <string name="notif_auto_end_text">Nach 10 Stunden wurde das Dienstende automatisch gespeichert.</string>
+
+    <!-- Erster Start -->
+    <string name="setup_oem_title">Noch ein Schritt bei %1$s-Handys</string>
+    <string name="setup_oem_text">Dein Handy hat zusätzlich eine eigene Akku- bzw. Autostart-Sperre. Erlaube dort für „Dienstzeit Tracker“ den Autostart bzw. die Nutzung im Hintergrund ohne Einschränkung, damit die Zeit auch bei gesperrtem Display weiterläuft.</string>
+    <string name="setup_oem_open">Einstellungen öffnen</string>
+    <string name="setup_later">Später</string>
+
+    <!-- Hilfe -->
+    <string name="help_title">Hilfe</string>
+    <string name="help_notif_title">Benachrichtigungen kommen nicht?</string>
+    <string name="help_notif_text">Prüfe, ob Benachrichtigungen für die App erlaubt sind – auch die beiden Kategorien „Laufender Dienst“ und „Hinweise zur Schicht“.</string>
+    <string name="help_notif_button">Benachrichtigungs-Einstellungen öffnen</string>
+    <string name="help_dnd_title">„Nicht stören“ eingeschaltet?</string>
+    <string name="help_dnd_text">Im Modus „Nicht stören“ (auch Ruhe- oder Schlafmodus) kommen Hinweise stumm oder gar nicht an. Schalte ihn während der Schicht aus oder erlaube dort eine Ausnahme für diese App.</string>
+    <string name="help_battery_title">Fortschritt bleibt im Hintergrund stehen?</string>
+    <string name="help_battery_text">Android darf die App sonst zum Stromsparen anhalten. Schalte die Akku-Optimierung für „Dienstzeit Tracker“ aus – im Dialog genügt ein Tipp auf „Zulassen“.</string>
+    <string name="help_battery_button">Akku-Optimierung ausschalten</string>
+    <string name="help_battery_already">Die Akku-Optimierung ist für diese App bereits ausgeschaltet.</string>
+    <string name="help_oem_title">Xiaomi, Samsung, Huawei, Oppo</string>
+    <string name="help_oem_text">Diese Hersteller haben zusätzlich eigene Akku- und Autostart-Sperren. Erlaube der App dort den Autostart bzw. stelle den Akku-Verbrauch auf „Keine Beschränkung“ (bei Samsung: nicht unter „Apps im Standby“ führen). Ein eingeschalteter „Ultra-Sparmodus“ bzw. „Ultra-Energiesparmodus“ hält Apps ebenfalls an – während der Schicht ausgeschaltet lassen.</string>
+    <string name="help_oem_button">Hersteller-Einstellungen öffnen</string>
+    <string name="help_oem_fallback">Keine besondere Hersteller-Seite gefunden – die App-Einstellungen wurden geöffnet.</string>
+    <string name="help_update_title">Update lässt sich nicht installieren?</string>
+    <string name="help_update_text">Beim ersten Update fragt Android, ob diese App andere Apps installieren darf. Erlaube das einmal und tippe danach auf „Aktualisieren“. Deine Historie bleibt dabei erhalten.</string>
+</resources>

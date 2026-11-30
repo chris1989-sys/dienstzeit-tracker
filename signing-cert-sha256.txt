@@ -1,0 +1,5 @@
+# SHA-256-Fingerabdruck des Zertifikats, mit dem alle offiziellen APKs signiert sind.
+# Das ist eine öffentliche Angabe (kein Geheimnis). release.ps1 bricht ab, wenn eine
+# gebaute APK einen anderen Fingerabdruck hat – sie könnte die installierte App nicht
+# aktualisieren.
+46:81:CF:41:0E:F2:E8:4D:AB:86:69:73:2B:C6:D0:FD:1B:04:03:11:15:2B:85:DB:09:ED:D8:87:C8:1D:CE:3C

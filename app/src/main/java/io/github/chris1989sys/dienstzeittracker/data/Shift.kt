@@ -1,0 +1,23 @@
+package io.github.chris1989sys.dienstzeittracker.data
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+/**
+ * Eine Schicht. Solange [endMillis] leer ist, läuft der Dienst noch ("aktiv").
+ * Alle Zeiten sind Millisekunden seit 1970 (Systemuhr), damit sie einen Neustart überstehen.
+ */
+@Entity(tableName = "shifts")
+data class Shift(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val startMillis: Long,
+    val endMillis: Long? = null,
+    /** Zähler "Pannen heute" dieser Schicht. */
+    val pannen: Int = 0,
+    /** true, wenn die Schicht nach 10 Stunden automatisch beendet wurde. */
+    val autoEnded: Boolean = false,
+    /** Hinweis bei 50 % wurde schon verarbeitet. */
+    val notifiedHalf: Boolean = false,
+    /** Hinweis bei 420 Minuten wurde schon verarbeitet. */
+    val notifiedLastHour: Boolean = false,
+)

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kleines weißes Auto-Symbol für die Statusleiste / Benachrichtigungen. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group
+        android:scaleX="0.5"
+        android:scaleY="0.5"
+        android:translateY="4.25">
+        <group android:translateY="3">
+            <path
+                android:fillColor="#FFFFFF"
+                android:pathData="M22.8,6 L22.8,3.6 Q22.8,1.6 25,1.6 Q27.2,1.6 27.2,3.6 L27.2,6 Z" />
+            <path
+                android:fillColor="#FFFFFF"
+                android:fillType="evenOdd"
+                android:pathData="M3,21 L3,15.5 Q3,13.5 5,13.2 L13,12 L17.5,6.8 Q18.2,6 19.4,6 L30.5,6 Q31.8,6 32.8,6.9 L38.5,12 L43.5,13.4 Q46,14 46,16.5 L46,21 Q46,22.5 44.5,22.5 L4.5,22.5 Q3,22.5 3,21 Z M15.4,12 L18.7,8.1 Q19.1,7.6 19.8,7.6 L24,7.6 L24,12 Z M25.8,7.6 L30.2,7.6 Q30.9,7.6 31.5,8.1 L35.9,12 L25.8,12 Z" />
+            <path
+                android:fillColor="#FFFFFF"
+                android:fillType="evenOdd"
+                android:pathData="M12.5,22.5 m-4.8,0 a4.8,4.8 0 1,0 9.6,0 a4.8,4.8 0 1,0 -9.6,0 M12.5,22.5 m-2.1,0 a2.1,2.1 0 1,0 4.2,0 a2.1,2.1 0 1,0 -4.2,0" />
+            <path
+                android:fillColor="#FFFFFF"
+                android:fillType="evenOdd"
+                android:pathData="M36.5,22.5 m-4.8,0 a4.8,4.8 0 1,0 9.6,0 a4.8,4.8 0 1,0 -9.6,0 M36.5,22.5 m-2.1,0 a2.1,2.1 0 1,0 4.2,0 a2.1,2.1 0 1,0 -4.2,0" />
+        </group>
+    </group>
+</vector>
