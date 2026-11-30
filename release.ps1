@@ -247,7 +247,9 @@ Invoke-Git push origin $tag
 
 Write-Step 'GitHub-Release anlegen'
 if ($NotesFile) {
-    $notesText = Get-Content $NotesFile -Raw -Encoding UTF8
+    # Nicht Get-Content: dessen Text traegt in Windows PowerShell 5.1 Zusatzangaben (Pfad usw.),
+    # die ConvertTo-Json mit verschickt - GitHub lehnt die Anfrage dann ab.
+    $notesText = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $NotesFile).ProviderPath, [Text.Encoding]::UTF8)
 } elseif ($Notes) {
     $notesText = $Notes
 } else {
