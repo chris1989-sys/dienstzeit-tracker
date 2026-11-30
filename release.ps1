@@ -83,23 +83,22 @@ function Get-SdkDir {
 function Get-GitHubToken {
     if ($env:GITHUB_TOKEN) { return $env:GITHUB_TOKEN }
     if ($env:GH_TOKEN) { return $env:GH_TOKEN }
-    $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = 'git'
-    $psi.Arguments = 'credential fill'
-    $psi.RedirectStandardInput = $true
-    $psi.RedirectStandardOutput = $true
-    $psi.UseShellExecute = $false
-    $psi.CreateNoWindow = $true
-    $psi.EnvironmentVariables['GIT_TERMINAL_PROMPT'] = '0'
-    $psi.EnvironmentVariables['GCM_INTERACTIVE'] = 'never'
-    $p = [System.Diagnostics.Process]::Start($psi)
-    $bytes = [Text.Encoding]::ASCII.GetBytes("protocol=https`nhost=github.com`n`n")
-    $p.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
-    $p.StandardInput.BaseStream.Flush()
-    $p.StandardInput.Close()
-    $out = $p.StandardOutput.ReadToEnd()
-    $p.WaitForExit()
-    foreach ($line in ($out -split "`n")) {
+    # Die Anfrage geht ueber eine kleine Datei an git (enthaelt nichts Geheimes). Eine direkte
+    # Pipe aus Windows PowerShell stellt ein unsichtbares Zeichen voran, das git nicht versteht.
+    $request = [IO.Path]::GetTempFileName()
+    $oldPrompt = $env:GIT_TERMINAL_PROMPT
+    $oldGcm = $env:GCM_INTERACTIVE
+    try {
+        [IO.File]::WriteAllText($request, "protocol=https`nhost=github.com`n`n", (New-Object Text.ASCIIEncoding))
+        $env:GIT_TERMINAL_PROMPT = '0'
+        $env:GCM_INTERACTIVE = 'never'
+        $out = & cmd /c "git credential fill < `"$request`""
+    } finally {
+        $env:GIT_TERMINAL_PROMPT = $oldPrompt
+        $env:GCM_INTERACTIVE = $oldGcm
+        Remove-Item $request -Force -ErrorAction SilentlyContinue
+    }
+    foreach ($line in $out) {
         if ($line -like 'password=*') { return $line.Substring(9).Trim() }
     }
     throw 'Kein GitHub-Zugang im Git-Anmeldespeicher gefunden. Einmal "git push" von Hand ausfuehren und anmelden, oder GITHUB_TOKEN setzen.'
