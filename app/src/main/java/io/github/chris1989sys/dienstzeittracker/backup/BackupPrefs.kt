@@ -36,6 +36,16 @@ class BackupPrefs(context: Context) {
         prefs.edit().putString(KEY_DOWNLOAD_UID, uid).putLong(KEY_DOWNLOAD_AT, now).apply()
     }
 
+    /**
+     * Weiß der Nutzer, dass seine Schichten im Konto gesichert werden? Bei einer Anmeldung steht
+     * es auf der Anmeldeseite. Wer ohne Anmeldung auf diesem Handy angemeldet ist – schon vor
+     * Version 1.5 oder nach dem Umzug auf ein neues Handy –, bestätigt einmal einen Hinweis.
+     * Vorher wird nichts übertragen.
+     */
+    var informed: Boolean
+        get() = prefs.getBoolean(KEY_INFORMED, false)
+        set(value) = prefs.edit().putBoolean(KEY_INFORMED, value).apply()
+
     fun clear() {
         prefs.edit().clear().apply()
     }
@@ -45,6 +55,7 @@ class BackupPrefs(context: Context) {
         const val KEY_DELETES = "pendingDeletes"
         const val KEY_DOWNLOAD_UID = "downloadUid"
         const val KEY_DOWNLOAD_AT = "downloadAt"
+        const val KEY_INFORMED = "informed"
         val LOCK = Any()
     }
 }

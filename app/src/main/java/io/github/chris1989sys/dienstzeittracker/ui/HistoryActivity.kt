@@ -16,6 +16,7 @@ import androidx.recyclerview.widget.RecyclerView
 import io.github.chris1989sys.dienstzeittracker.App
 import io.github.chris1989sys.dienstzeittracker.R
 import io.github.chris1989sys.dienstzeittracker.backup.BackupMath
+import io.github.chris1989sys.dienstzeittracker.backup.BackupPrefs
 import io.github.chris1989sys.dienstzeittracker.backup.BackupSync
 import io.github.chris1989sys.dienstzeittracker.core.ShiftMath
 import io.github.chris1989sys.dienstzeittracker.data.Shift
@@ -46,10 +47,13 @@ class HistoryActivity : AppCompatActivity() {
 
         var count = 0
         var unsaved = NOT_SIGNED_IN
+        val backupPrefs = BackupPrefs(applicationContext)
         fun renderBackup() {
             binding.backupText.isVisible = count > 0
             binding.backupText.text = when {
                 unsaved == NOT_SIGNED_IN -> getString(R.string.history_backup_off)
+                // Angemeldet, aber der Hinweis auf der Startseite ist noch nicht bestätigt.
+                !backupPrefs.informed -> getString(R.string.history_backup_unconfirmed)
                 unsaved == 0 -> getString(R.string.history_backup_done)
                 else -> resources.getQuantityString(R.plurals.history_backup_pending, unsaved, unsaved)
             }

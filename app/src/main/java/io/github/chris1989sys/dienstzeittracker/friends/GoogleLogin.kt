@@ -15,6 +15,7 @@ import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.GoogleAuthProvider
 import io.github.chris1989sys.dienstzeittracker.BuildConfig
 import io.github.chris1989sys.dienstzeittracker.R
+import io.github.chris1989sys.dienstzeittracker.backup.BackupPrefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -236,6 +237,9 @@ object GoogleLogin {
             }
 
             val reauthenticate = pending.reauthenticate && Cloud.auth.currentUser != null
+            // Die Anmeldeseite hat es angekündigt: Mit der Anmeldung werden die Schichten im Konto
+            // gesichert. Vor der Anmeldung setzen, weil der Abgleich gleich danach anläuft.
+            if (!reauthenticate) BackupPrefs(app).informed = true
             when (val outcome = use(GoogleAuthProvider.getCredential(idToken, null), reauthenticate)) {
                 Outcome.Done -> if (reauthenticate) {
                     reauthenticatedAt = SystemClock.elapsedRealtime()

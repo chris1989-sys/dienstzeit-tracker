@@ -12,6 +12,7 @@ import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.Logger
+import io.github.chris1989sys.dienstzeittracker.backup.BackupPrefs
 import io.github.chris1989sys.dienstzeittracker.friends.CloudRest
 import io.github.chris1989sys.dienstzeittracker.friends.GoogleEndpoints
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +30,9 @@ import kotlinx.coroutines.tasks.await
  *    wer den Dienstschlüssel des Firebase-Projekts hat:
  *
  *      adb shell am broadcast -n <paket>/.debug.DebugLoginReceiver -a <paket>.debug.SIGN_IN --es token "<Test-Token>"
+ *
+ *    Zusatz "--ez informed false": angemeldet wie vor Version 1.5, also ohne den Vermerk, dass
+ *    der Nutzer von der Sicherung der Schichten weiß.
  *
  * 2. Die ganze App gegen eine Testumgebung auf dem Entwicklungsrechner richten: nachgebaute
  *    Google-Anmeldung (Seite, Token-Endpunkt) und/oder die lokalen Firebase-Emulatoren für
@@ -54,6 +58,10 @@ class DebugLoginReceiver : BroadcastReceiver() {
                 when (intent.action) {
                     ACTION_SIGN_IN -> {
                         val token = intent.getStringExtra("token").orEmpty()
+                        // Wie bei der echten Anmeldung, deren Seite die Sicherung ankündigt. Mit
+                        // "--ez informed false" lässt sich nachstellen, dass jemand schon vor
+                        // Version 1.5 angemeldet war – dann erscheint zuerst der Hinweis.
+                        if (intent.getBooleanExtra("informed", true)) BackupPrefs(context).informed = true
                         auth.signInWithCustomToken(token).await()
                         Log.i(TAG, "Test-Anmeldung: ${auth.currentUser?.uid}")
                     }

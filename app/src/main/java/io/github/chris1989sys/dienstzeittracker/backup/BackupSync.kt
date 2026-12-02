@@ -48,6 +48,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * wurde; dafür sorgt Androids WorkManager). Jede Schicht trägt einen Merker, in welchem Konto sie
  * gesichert ist; ohne ihn gilt sie als „wartet auf Übertragung“.
  *
+ * Übertragen wird erst, wenn der Nutzer von der Sicherung weiß ([BackupPrefs.informed]).
+ *
  * Umgekehrt holt der Abgleich die Sicherung aufs Handy zurück: nach der Anmeldung (neues Handy,
  * Neuinstallation) und danach gelegentlich, damit auch Schichten aus der Web-App erscheinen.
  * Die Regeln dafür stehen in [BackupMath.plan].
@@ -186,7 +188,8 @@ object BackupSync {
                     changes,
                     PresenceSync.changes,
                 ) { unsaved, _, _, _ ->
-                    unsaved > 0 || BackupPrefs(app).pendingDeletes.isNotEmpty() || PresenceSync.pending(app)
+                    val prefs = BackupPrefs(app)
+                    (prefs.informed && (unsaved > 0 || prefs.pendingDeletes.isNotEmpty())) || PresenceSync.pending(app)
                 }
             }
         }.distinctUntilChanged()
@@ -204,6 +207,8 @@ object BackupSync {
         val uid = Cloud.uid ?: return true
         val dao = (app as App).database.shiftDao()
         val prefs = BackupPrefs(app)
+        // Erst wenn der Nutzer von der Sicherung weiß (siehe BackupPrefs.informed).
+        if (!prefs.informed) return true
         val now = System.currentTimeMillis()
 
         // Einmal je Start der App bekommen abgelehnte Einträge eine neue Chance (z. B. ging die

@@ -91,8 +91,11 @@ seinem Konto gesichert.
 - **Ohne Internet** wird die Sicherung nachgeholt, sobald wieder Verbindung besteht, auch wenn
   die App inzwischen geschlossen wurde. Solange steht auf der Startseite „Wird synchronisiert,
   sobald Verbindung besteht“. Gesichert wird immer die Uhrzeit vom Moment der Eingabe.
-- **Nur für dich:** Die Sicherung kann ausschließlich der Nutzer selbst lesen und schreiben –
-  auch bestätigte Freunde sehen davon nichts.
+- **Kein anderer Nutzer sieht sie:** Die Zugriffsregeln lassen ausschließlich den Nutzer selbst
+  lesen und schreiben – auch bestätigte Freunde sehen davon nichts. (Wie bei jeder Datenbank
+  hat ihr Betreiber technisch Verwaltungszugriff.)
+- **Erst nach Hinweis:** Wer schon angemeldet war, bevor es die Sicherung gab, bekommt einmal
+  einen Hinweis; bis zur Zustimmung wird nichts übertragen.
 - **Abmelden** lässt die Sicherung im Konto, **Konto löschen** entfernt auch sie. Die Historie
   auf dem Handy bleibt in beiden Fällen erhalten.
 

@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.util.Log
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
@@ -20,6 +21,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import io.github.chris1989sys.dienstzeittracker.BuildConfig
 import io.github.chris1989sys.dienstzeittracker.R
+import io.github.chris1989sys.dienstzeittracker.backup.BackupPrefs
 import io.github.chris1989sys.dienstzeittracker.backup.BackupSync
 import io.github.chris1989sys.dienstzeittracker.core.Alarms
 import io.github.chris1989sys.dienstzeittracker.core.Notifications
@@ -65,6 +67,7 @@ class MainActivity : AppCompatActivity() {
     private var friendsActive = false
     private var friendsList: List<Friend>? = null
     private var updatingFriendsSwitch = false
+    private var backupNotice: AlertDialog? = null
 
     // Erster Start: erst Benachrichtigungen, direkt danach die Akku-Optimierung, dann ggf. Hersteller-Hinweis.
     private val notificationPermission =
@@ -273,6 +276,30 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------- Sicherung im Konto
 
     /**
+     * Wer auf diesem Handy angemeldet ist, ohne sich hier (seit es die Sicherung gibt) angemeldet
+     * zu haben – also schon vor Version 1.5 oder nach dem Umzug auf ein neues Handy –, erfährt
+     * einmal von der Sicherung. Bis zur Zustimmung wird nichts ins Konto übertragen.
+     */
+    private fun showBackupNotice() {
+        if (isFinishing || isDestroyed || backupNotice?.isShowing == true) return
+        backupNotice = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.backup_notice_title)
+            .setMessage(R.string.backup_notice_text)
+            .setPositiveButton(R.string.backup_notice_ok) { _, _ ->
+                BackupPrefs(applicationContext).informed = true
+                BackupSync.request(applicationContext, download = true)
+            }
+            .setNegativeButton(R.string.backup_notice_friends) { _, _ -> openFriends() }
+            .show()
+    }
+
+    override fun onDestroy() {
+        backupNotice?.dismiss()
+        backupNotice = null
+        super.onDestroy()
+    }
+
+    /**
      * Zeigt den Hinweis, solange etwas auf die Übertragung ins Konto wartet (Schicht, Status für
      * Freunde), und meldet, wenn Schichten aus dem Konto übernommen wurden. Ohne Anmeldung
      * passiert hier nichts.
@@ -326,8 +353,13 @@ class MainActivity : AppCompatActivity() {
                             PresenceSync.dropStrayRegistration(applicationContext)
                             return@collectLatest
                         }
-                        // Sicherung: nachholen, was offen ist, und gelegentlich aus dem Konto abholen.
-                        BackupSync.request(applicationContext)
+                        // Sicherung: nachholen, was offen ist, und gelegentlich aus dem Konto abholen –
+                        // aber erst, wenn der Nutzer von der Sicherung weiß.
+                        if (BackupPrefs(applicationContext).informed) {
+                            BackupSync.request(applicationContext)
+                        } else {
+                            showBackupNotice()
+                        }
                         Cloud.acquire()
                         try {
                             if (!friendsActive) {

@@ -38,7 +38,9 @@ Repository**, sondern nur auf dem Server des Push-Dienstes.
   Status existiert nur, solange jemand im Dienst **und** sichtbar ist.
 - **Die Sicherung gehört nur dem Nutzer.** Seine abgeschlossenen Schichten (`/history/<uid>`)
   und sein laufender Dienst in der Web-App (`/shift/<uid>`) kann ausschließlich er selbst lesen
-  und schreiben – ohne Ausnahme, auch nicht für bestätigte Freunde.
+  und schreiben – ohne Ausnahme, auch nicht für bestätigte Freunde. (Die Regeln gelten für alle
+  Apps und Nutzer; wie bei jeder Datenbank hat der Betreiber des Firebase-Projekts technisch
+  Verwaltungszugriff.)
 - **Zeiten kommen vom Gerät.** Dienstbeginn, Dienstende und Änderungen am Pannen-Zähler tragen
   die Uhrzeit des Geräts im Moment des Ereignisses, nicht die des Servers bei der Ankunft. So
   stimmen Zeitpunkt und Reihenfolge auch dann, wenn ein Eintrag erst später übertragen wird.
@@ -463,6 +465,10 @@ selbst (auch nicht für bestätigte Freunde, auch nicht unangemeldet).
     übertragen wird per REST, und der WorkManager des Systems liefert nach, sobald wieder Netz
     da ist – auch wenn die App inzwischen beendet wurde. Web-App: siehe
     [WEB-APP.md](WEB-APP.md), Abschnitt 4.
+- **Sicherung erst, wenn der Nutzer davon weiß.** Die Anmeldeseite kündigt die Sicherung an.
+  Wer in der Android-App angemeldet ist, ohne sich dort seit Version 1.5 angemeldet zu haben
+  (schon vorher angemeldet, oder Umzug auf ein neues Handy), bestätigt einmal einen Hinweis;
+  bis dahin überträgt die App keine Schichten.
 - **Die Historie gehört zum Gerät, die Sicherung zum Konto.** Meldet sich auf einem Handy ein
   anderes Konto an, werden die dort vorhandenen Schichten auch in dieses Konto gesichert.
 - **Web-App und Android-App führen den laufenden Dienst getrennt.** Gemeinsam sind Freunde,
