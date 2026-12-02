@@ -1,7 +1,8 @@
 'use strict';
 /**
  * Start des Push-Dienstes: meldet sich mit einem Dienstkonto bei Firebase an und laesst die
- * Logik aus relay.js laufen.
+ * Logik aus relay.js laufen (Meldungen "Freund ist im Dienst" und Hinweise zum eigenen Dienst
+ * fuer Nutzer der Web-App).
  *
  * Umgebungsvariablen:
  *   GOOGLE_APPLICATION_CREDENTIALS  Pfad zur Schluesseldatei des Dienstkontos (NIE ins Repository)
@@ -18,6 +19,8 @@ const DATABASE_URL = process.env.DATABASE_URL ||
   'https://dienstzeit-tracker-default-rtdb.europe-west1.firebasedatabase.app';
 const HEARTBEAT_FILE = process.env.HEARTBEAT_FILE || '';
 const SWEEP_EVERY_MS = 10 * 60 * 1000;
+/** So oft werden die laufenden Dienste der Web-Nutzer auf faellige Hinweise geprueft. */
+const SHIFT_CHECK_EVERY_MS = 15 * 1000;
 const HEARTBEAT_EVERY_MS = 60 * 1000;
 /** Kommt so lange keine Verbindung zustande, beendet sich der Dienst und Docker startet ihn neu. */
 const GIVE_UP_AFTER_MS = 15 * 60 * 1000;
@@ -63,12 +66,14 @@ function heartbeat() {
 relay.start();
 relay.sweep();
 const sweepTimer = setInterval(() => relay.sweep(), SWEEP_EVERY_MS);
+const shiftTimer = setInterval(() => relay.tickShifts(), SHIFT_CHECK_EVERY_MS);
 const heartbeatTimer = setInterval(heartbeat, HEARTBEAT_EVERY_MS);
 log('Push-Dienst gestartet (' + DATABASE_URL + ')');
 
 async function shutdown(signal) {
   log('Beende (' + signal + ') ...');
   clearInterval(sweepTimer);
+  clearInterval(shiftTimer);
   clearInterval(heartbeatTimer);
   try {
     await Promise.race([relay.stop(), new Promise((resolve) => setTimeout(resolve, 5000))]);

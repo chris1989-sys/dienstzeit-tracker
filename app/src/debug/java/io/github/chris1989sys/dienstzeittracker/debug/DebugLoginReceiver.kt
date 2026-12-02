@@ -12,6 +12,7 @@ import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.Logger
+import io.github.chris1989sys.dienstzeittracker.friends.CloudRest
 import io.github.chris1989sys.dienstzeittracker.friends.GoogleEndpoints
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -99,6 +100,8 @@ class DebugBackend : ContentProvider() {
             if (host != null) {
                 FirebaseAuth.getInstance().useEmulator(host, prefs.getInt("authPort", 9099))
                 FirebaseDatabase.getInstance().useEmulator(host, prefs.getInt("dbPort", 9000))
+                // Auch die einzelnen HTTPS-Aufrufe (Status, Sicherung) gehen an die Testumgebung.
+                CloudRest.overrideForTests("http://$host:${prefs.getInt("dbPort", 9000)}")
                 Log.i(TAG, "Firebase: lokale Testumgebung auf $host")
             }
             val authorize = prefs.getString("authorize", null)

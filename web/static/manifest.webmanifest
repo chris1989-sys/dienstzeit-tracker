@@ -1,0 +1,17 @@
+{
+  "name": "Dienstzeit Tracker",
+  "short_name": "Dienstzeit",
+  "description": "Dienstzeit im Blick: Prozentbalken, Pannen-Zähler, Historie mit Sicherung und Freunde im Dienst.",
+  "lang": "de",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#1F2A37",
+  "theme_color": "#1F2A37",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

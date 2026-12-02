@@ -32,6 +32,19 @@
     <!-- Historie -->
     <string name="history_button">Historie</string>
     <string name="history_title">Historie</string>
+    <string name="history_backup_off">Nur auf diesem Handy gespeichert. Wenn du dich unter „Freunde“ anmeldest, wird die Historie zusätzlich in deinem Konto gesichert – zum Beispiel für ein neues Handy.</string>
+    <string name="history_backup_done">Alle Schichten sind in deinem Konto gesichert.</string>
+    <plurals name="history_backup_pending">
+        <item quantity="one">%1$d Schicht wartet noch auf die Sicherung im Konto. Das wird nachgeholt, sobald Verbindung besteht.</item>
+        <item quantity="other">%1$d Schichten warten noch auf die Sicherung im Konto. Das wird nachgeholt, sobald Verbindung besteht.</item>
+    </plurals>
+
+    <!-- Sicherung im Konto -->
+    <string name="sync_hint">Wird synchronisiert, sobald Verbindung besteht</string>
+    <plurals name="backup_restored">
+        <item quantity="one">%1$d Schicht aus deinem Konto übernommen</item>
+        <item quantity="other">%1$d Schichten aus deinem Konto übernommen</item>
+    </plurals>
     <string name="history_empty">Noch keine Schichten gespeichert.</string>
     <string name="history_time">%1$s – %2$s Uhr</string>
     <string name="history_time_next_day">%1$s – %2$s Uhr (Folgetag)</string>
@@ -97,7 +110,9 @@
     <string name="help_update_title">Update lässt sich nicht installieren?</string>
     <string name="help_update_text">Beim ersten Update fragt Android, ob diese App andere Apps installieren darf. Erlaube das einmal und tippe danach auf „Aktualisieren“. Deine Historie bleibt dabei erhalten.</string>
     <string name="help_friends_title">Freunde im Dienst</string>
-    <string name="help_friends_text">Unter „Freunde“ kannst du dich freiwillig anmelden und dich über einen Freundescode mit anderen verbinden. Bestätigte Freunde sehen gegenseitig, wer gerade im Dienst ist. Mit dem Schalter „Für Freunde sichtbar“ bestimmst du jederzeit selbst, ob dein Dienst angezeigt wird.\n\nWichtig: Die Funktion und ihre Benachrichtigungen gibt es derzeit nur für Android, nicht für das iPhone.</string>
+    <string name="help_friends_text">Unter „Freunde“ kannst du dich freiwillig anmelden und dich über einen Freundescode mit anderen verbinden. Bestätigte Freunde sehen gegenseitig, wer gerade im Dienst ist. Mit dem Schalter „Für Freunde sichtbar“ bestimmst du jederzeit selbst, ob dein Dienst angezeigt wird.\n\nFür das iPhone gibt es dieselbe Funktion als Web-App unter dienstzeit-tracker.web.app – mit denselben Freunden.</string>
+    <string name="help_backup_title">Sicherung der Historie</string>
+    <string name="help_backup_text">Bist du unter „Freunde“ mit Google angemeldet, wird jede abgeschlossene Schicht zusätzlich in deinem Konto gesichert. Auf einem neuen Handy oder nach einer Neuinstallation meldest du dich wieder an – die Historie kommt dann von selbst zurück.\n\nOhne Internet wird die Sicherung nachgeholt, sobald wieder Verbindung besteht. Solange steht auf der Startseite „Wird synchronisiert, sobald Verbindung besteht“. Die Sicherung kannst nur du selbst lesen.</string>
     <string name="help_friends_button">Freunde öffnen</string>
 
     <!-- Freunde im Dienst: allgemein -->
@@ -120,7 +135,7 @@
 
     <!-- Freunde im Dienst: vor der Anmeldung -->
     <string name="friends_intro_title">Sieh, wer gerade im Dienst ist</string>
-    <string name="friends_intro_text">Verbinde dich über einen Freundescode mit Kolleginnen und Kollegen. Bestätigte Freunde sehen gegenseitig, wer gerade im Dienst ist – auf Wunsch mit Benachrichtigung. Die Funktion ist freiwillig: Ohne Anmeldung bleibt alles wie bisher nur auf deinem Handy.</string>
+    <string name="friends_intro_text">Verbinde dich über einen Freundescode mit Kolleginnen und Kollegen. Bestätigte Freunde sehen gegenseitig, wer gerade im Dienst ist – auf Wunsch mit Benachrichtigung. Die Funktion ist freiwillig: Ohne Anmeldung bleibt alles wie bisher nur auf deinem Handy. Mit der Anmeldung werden außerdem deine abgeschlossenen Schichten in deinem Konto gesichert – praktisch bei einem neuen Handy.</string>
     <string name="friends_login_button">Mit Google anmelden</string>
     <string name="friends_login_scope">Die Anmeldung öffnet Googles Anmeldeseite im Browser; danach geht es von selbst zurück in die App. Abgefragt wird nur eine anonyme Kennnummer deines Google-Kontos – keine E-Mail-Adresse, kein Name, kein Profilbild.</string>
     <string name="friends_login_no_browser">Für die Anmeldung wird ein Browser gebraucht (zum Beispiel Chrome). Auf diesem Handy wurde keiner gefunden.</string>
@@ -129,9 +144,9 @@
     <string name="friends_login_no_network">Keine Internetverbindung. Bitte später noch einmal versuchen.</string>
     <string name="friends_reauth_mismatch">Bitte bestätige mit demselben Google-Konto, mit dem du angemeldet bist.</string>
     <string name="friends_privacy_title">Datenschutz</string>
-    <string name="friends_privacy_text">Gespeichert wird nur, was die Funktion braucht:\n• dein Freundescode, verknüpft mit einer anonymen Kennnummer deines Google-Kontos\n• dein Anzeigename\n• deine Freundschaften und offenen Anfragen\n• dein Status „im Dienst“ mit Dienstbeginn – nur solange du im Dienst und für Freunde sichtbar bist\n• für Benachrichtigungen eine Geräte-Kennung dieses Handys und deine Benachrichtigungs-Einstellung\n\nNamen und Status sehen ausschließlich bestätigte Freunde. Deine Historie mit Zeiten und Pannen verlässt dein Handy nicht. Die Daten liegen in einer Datenbank des App-Herausgebers bei Google Firebase (Standort EU, Belgien); Anmeldung und Zustellung der Benachrichtigungen laufen über Google-Dienste. Mit „Konto löschen“ wird alles wieder entfernt.</string>
-    <string name="friends_android_only_title">Derzeit nur für Android</string>
-    <string name="friends_android_only_text">„Freunde im Dienst“ gibt es aktuell nur in dieser Android-App. Auf dem iPhone funktioniert es noch nicht – auch die Benachrichtigungen kommen derzeit nur auf Android-Handys an.</string>
+    <string name="friends_privacy_text">Gespeichert wird nur, was die Funktion braucht:\n• dein Freundescode, verknüpft mit einer anonymen Kennnummer deines Google-Kontos\n• dein Anzeigename\n• deine Freundschaften und offenen Anfragen\n• dein Status „im Dienst“ mit Dienstbeginn – nur solange du im Dienst und für Freunde sichtbar bist\n• für Benachrichtigungen eine Geräte-Kennung dieses Handys und deine Benachrichtigungs-Einstellung\n• als Sicherung deine abgeschlossenen Schichten: Beginn, Ende und Pannen-Zähler\n\nNamen und Status sehen ausschließlich bestätigte Freunde. Die Sicherung deiner Schichten kannst nur du selbst lesen – auch Freunde sehen sie nicht. Die Daten liegen in einer Datenbank des App-Herausgebers bei Google Firebase (Standort EU, Belgien); Anmeldung und Zustellung der Benachrichtigungen laufen über Google-Dienste. Mit „Konto löschen“ wird alles wieder entfernt.</string>
+    <string name="friends_iphone_title">Auch auf dem iPhone</string>
+    <string name="friends_iphone_text">Für das iPhone gibt es den Dienstzeit Tracker als Web-App: dienstzeit-tracker.web.app im Browser öffnen und zum Home-Bildschirm hinzufügen. Mit derselben Google-Anmeldung hast du dort dieselben Freunde und dieselbe Sicherung.</string>
 
     <!-- Freunde im Dienst: Einrichtung -->
     <string name="friends_setup_title">Fast fertig</string>
@@ -144,7 +159,7 @@
     <string name="friends_notify_always">Immer</string>
     <string name="friends_notify_on_duty">Nur wenn ich selbst im Dienst bin</string>
     <string name="friends_notify_off">Aus</string>
-    <string name="friends_notify_android_only">Benachrichtigungen gibt es derzeit nur auf Android-Handys, nicht auf dem iPhone.</string>
+    <string name="friends_notify_iphone">Auch Freunde mit iPhone können benachrichtigt werden – über die Web-App (dienstzeit-tracker.web.app).</string>
     <string name="friends_notify_blocked">Benachrichtigungen sind für diese App ausgeschaltet – so kommt keine Meldung an.</string>
     <string name="friends_notify_settings">Benachrichtigungen einschalten</string>
     <string name="friends_setup_done">Fertig</string>
@@ -208,11 +223,11 @@
     <string name="friends_account_title">Datenschutz und Konto</string>
     <string name="friends_sign_out">Abmelden</string>
     <string name="friends_sign_out_title">Abmelden?</string>
-    <string name="friends_sign_out_text">Dieses Handy wird abgemeldet: Freunde sehen deinen Dienst nicht mehr und du bekommst hier keine Benachrichtigungen. Dein Konto und deine Freunde bleiben erhalten.</string>
+    <string name="friends_sign_out_text">Dieses Handy wird abgemeldet: Freunde sehen deinen Dienst nicht mehr, du bekommst hier keine Benachrichtigungen und neue Schichten werden nicht mehr gesichert. Dein Konto, deine Sicherung und deine Freunde bleiben erhalten.</string>
     <string name="friends_sign_out_offline">Zum Abmelden wird eine Internetverbindung gebraucht.</string>
     <string name="friends_delete">Konto löschen</string>
     <string name="friends_delete_title">Konto endgültig löschen?</string>
-    <string name="friends_delete_text">Gelöscht werden dein Freundescode, dein Anzeigename, dein Status, alle Freundschaften und Anfragen sowie die Verknüpfung mit deinem Google-Konto. Bei deinen Freunden verschwindest du aus der Liste. Deine Schichten und die Historie auf diesem Handy bleiben erhalten.</string>
+    <string name="friends_delete_text">Gelöscht werden die Sicherung deiner Schichten im Konto, dein Freundescode, dein Anzeigename, dein Status, alle Freundschaften und Anfragen sowie die Verknüpfung mit deinem Google-Konto. Bei deinen Freunden verschwindest du aus der Liste. Deine Schichten und die Historie auf diesem Handy bleiben erhalten.</string>
     <string name="friends_delete_reauth_hint">Zur Sicherheit öffnet sich danach noch einmal Googles Anmeldeseite: Bitte bestätige dort mit demselben Google-Konto. Erst dann wird gelöscht.</string>
     <string name="friends_delete_confirm">Endgültig löschen</string>
     <string name="friends_delete_done">Dein Konto wurde gelöscht.</string>

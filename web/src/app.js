@@ -1,0 +1,1067 @@
+// Oberfläche der Web-App: verbindet die Anzeige (static/index.html) mit dem Stand auf dem Gerät
+// (store.js), dem Abgleich (sync.js) und den Freunde-Funktionen (friends.js).
+import { signOut, deleteUser } from '@firebase/auth';
+import { APP_VERSION, DEV } from './config.js';
+import { Store, STORAGE_KEY } from './store.js';
+import { Sync } from './sync.js';
+import { auth, rest, onUser, watch, watchConnected, setLive } from './cloud.js';
+import * as friendsApi from './friends.js';
+import { RejectedError, OfflineError } from './friends.js';
+import * as M from './shiftmath.js';
+import * as FM from './friendsmath.js';
+import { startLogin, completeLogin, devSignIn } from './login.js';
+import * as push from './push.js';
+
+const $ = (id) => document.getElementById(id);
+
+const TEXT = {
+  offline: 'Keine Verbindung zum Server. Bitte Internetverbindung prüfen.',
+  writeFailed: 'Das hat nicht geklappt. Bitte noch einmal versuchen.',
+  requestRejected: 'Diesen Code gibt es nicht – oder ihr seid schon befreundet.',
+  syncPending: 'Wird synchronisiert, sobald Verbindung besteht',
+  syncDenied: 'Der Server hat einen Teil der Daten nicht angenommen. Bitte prüfe Datum und Uhrzeit dieses Geräts.',
+  loginScope: 'Die Anmeldung öffnet Googles Anmeldeseite; danach geht es von selbst zurück in die App.',
+};
+
+const VIEWS = {
+  home: { hash: '', title: 'Dienstzeit Tracker' },
+  history: { hash: '#historie', title: 'Historie' },
+  friends: { hash: '#freunde', title: 'Freunde im Dienst' },
+  account: { hash: '#konto', title: 'Konto und Sicherung' },
+  help: { hash: '#hilfe', title: 'Hilfe' },
+};
+
+const RETURN_KEY = 'dz.returnTo';
+const INSTALL_HINT_KEY = 'dz.installHint';
+/** Innerhalb dieser Zeit nach einer Anmeldung lässt Firebase das Löschen des Kontos direkt zu. */
+const RECENT_LOGIN_MS = 4 * 60_000;
+/** Erst nach dieser Zeit erscheint der Hinweis „wird synchronisiert“ (bei gutem Netz gar nicht). */
+const PENDING_HINT_MS = 2_500;
+const HIDDEN_DISCONNECT_MS = 30_000;
+
+const store = new Store(window.localStorage);
+const sync = new Sync({
+  store,
+  rest,
+  device: {
+    wanted: () => store.state.push.wanted && push.permission() === 'granted',
+    fid: () => push.ensureRegistered(),
+  },
+  onChange: () => scheduleRender(),
+});
+
+const ui = {
+  view: 'home',
+  /** undefined = noch unbekannt, null = nicht angemeldet, sonst { uid } */
+  user: undefined,
+  /** Eigenes Konto laut Datenbank (null, solange nicht geladen). */
+  account: null,
+  /** Freunde laut Datenbank (null, solange nicht geladen). */
+  friends: null,
+  incoming: [],
+  connected: false,
+  working: false,
+  leaving: false,
+  loginBusy: false,
+  pendingSince: 0,
+  updateReady: false,
+  shiftLockUntil: 0,
+  restoredShown: 0,
+};
+
+// ------------------------------------------------------------------ kleine Helfer
+
+function el(tag, props = {}, children = []) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (key === 'class') node.className = value;
+    else if (key === 'text') node.textContent = value;
+    else if (key === 'onclick') node.addEventListener('click', value);
+    else node.setAttribute(key, value);
+  }
+  for (const child of children) if (child) node.append(child);
+  return node;
+}
+
+function setText(id, text) {
+  const node = $(id);
+  if (node.textContent !== text) node.textContent = text;
+}
+
+function show(id, visible) {
+  $(id).hidden = !visible;
+}
+
+let toastTimer = null;
+function toast(text, { action = null, onAction = null, ms = 4500 } = {}) {
+  setText('toastText', text);
+  const button = $('toastAction');
+  button.hidden = !action;
+  button.textContent = action || '';
+  button.onclick = () => {
+    hideToast();
+    if (onAction) onAction();
+  };
+  show('toast', true);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, ms);
+}
+function hideToast() {
+  clearTimeout(toastTimer);
+  show('toast', false);
+}
+
+/**
+ * Rückfrage bzw. Eingabe. Liefert bei „OK“ true (oder den eingegebenen Text), sonst null.
+ * `validate(text)` liefert eine Fehlermeldung oder null.
+ */
+function ask({ title, text = '', ok = 'OK', cancel = 'Abbrechen', input = null, validate = null }) {
+  return new Promise((resolve) => {
+    const dialog = $('dialog');
+    setText('dialogTitle', title);
+    setText('dialogText', text);
+    show('dialogText', !!text);
+    show('dialogField', !!input);
+    show('dialogError', false);
+    if (input) {
+      setText('dialogLabel', input.label);
+      $('dialogInput').value = input.value || '';
+    }
+    $('dialogOk').textContent = ok;
+    $('dialogCancel').textContent = cancel;
+    show('dialogCancel', cancel !== null);
+    const finish = (value) => {
+      dialog.onclose = null;
+      $('dialogOk').onclick = null;
+      $('dialogCancel').onclick = null;
+      if (dialog.open) dialog.close();
+      resolve(value);
+    };
+    $('dialogCancel').onclick = () => finish(null);
+    $('dialogOk').onclick = (event) => {
+      event.preventDefault();
+      if (!input) return finish(true);
+      const value = $('dialogInput').value;
+      const problem = validate ? validate(value) : null;
+      if (problem) {
+        setText('dialogError', problem);
+        show('dialogError', true);
+        return undefined;
+      }
+      return finish(value);
+    };
+    dialog.onclose = () => finish(null);
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', '');
+    if (input) $('dialogInput').focus();
+  });
+}
+
+function info(title, text) {
+  return ask({ title, text, cancel: null });
+}
+
+// ------------------------------------------------------------------ Seitenwechsel
+
+function viewFromHash() {
+  const hash = location.hash;
+  for (const [name, view] of Object.entries(VIEWS)) if (view.hash && view.hash === hash) return name;
+  return 'home';
+}
+
+/** Öffnet eine Unterseite (ein Schritt weiter; „Zurück“ führt wieder hierher). */
+function navigate(view) {
+  if (view === ui.view) return;
+  if (view === 'home') return goHome();
+  history.pushState({ inApp: true }, '', '/' + VIEWS[view].hash);
+  return showView(view);
+}
+
+/** Ein Schritt zurück – wie die Zurück-Taste des Browsers. */
+function goBack() {
+  if (history.state && history.state.inApp) history.back(); // die Anzeige folgt über „popstate“
+  else goHome();
+}
+
+function goHome() {
+  history.replaceState(null, '', '/');
+  showView('home');
+}
+
+function showView(view) {
+  ui.view = view;
+  for (const name of Object.keys(VIEWS)) show('view-' + name, name === view);
+  setText('barTitle', VIEWS[view].title);
+  document.title = view === 'home' ? 'Dienstzeit Tracker' : VIEWS[view].title + ' – Dienstzeit Tracker';
+  show('backButton', view !== 'home');
+  show('helpButton', view === 'home');
+  window.scrollTo(0, 0);
+  render();
+}
+
+// ------------------------------------------------------------------ Anzeige
+
+let renderQueued = false;
+function scheduleRender() {
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(() => {
+    renderQueued = false;
+    render();
+  });
+}
+
+function render() {
+  const now = Date.now();
+  renderHints(now);
+  if (ui.view === 'home') renderHome(now);
+  else if (ui.view === 'history') renderHistory();
+  else if (ui.view === 'friends') renderFriends(now);
+  else if (ui.view === 'account') renderAccount();
+  else if (ui.view === 'help') setText('helpVersion', 'Version ' + APP_VERSION);
+  if (sync.restored > ui.restoredShown) {
+    const count = sync.restored - ui.restoredShown;
+    ui.restoredShown = sync.restored;
+    toast(count === 1 ? '1 Schicht aus deinem Konto übernommen.' : count + ' Schichten aus deinem Konto übernommen.');
+  }
+}
+
+function renderHints(now) {
+  const pending = !!ui.user && sync.pending();
+  if (!pending) ui.pendingSince = 0;
+  else if (!ui.pendingSince) ui.pendingSince = now;
+  const denied = !!ui.user && sync.problem === 'denied';
+  const waiting = pending && (sync.offline || !navigator.onLine || now - ui.pendingSince >= PENDING_HINT_MS);
+  show('syncHint', denied || waiting);
+  $('syncHint').classList.toggle('warn', denied);
+  setText('syncHintText', denied ? TEXT.syncDenied : TEXT.syncPending);
+  show('updateHint', ui.updateReady);
+}
+
+function renderHome(now) {
+  const shift = store.state.shift;
+  const button = $('shiftButton');
+  button.disabled = now < ui.shiftLockUntil;
+  button.classList.toggle('running', !!shift);
+  setText('shiftButton', shift ? 'Dienstende' : 'Dienstbeginn');
+
+  if (shift) {
+    const elapsed = M.elapsedMs(shift.start, now);
+    const percent = M.percent(elapsed);
+    const over = M.isOvertime(elapsed);
+    setText('statusText', 'Dienst läuft seit ' + M.formatTime(shift.start) + ' Uhr');
+    setText('percentText', percent + ' %');
+    $('percentText').classList.toggle('over', over);
+    setText('timeText', over
+      ? M.formatDuration(elapsed) + ' Std. · Überstunden: ' + M.formatDuration(elapsed - M.TARGET_MS) + ' Std.'
+      : M.formatDuration(elapsed) + ' Std. von 8:00 Std.');
+    setProgress(M.barFraction(elapsed), over, percent);
+    setText('infoText', '100 % um ' + M.formatTime(shift.start + M.TARGET_MS) + ' Uhr · automatisches Dienstende um ' +
+      M.formatTime(shift.start + M.AUTO_END_MS) + ' Uhr');
+    setText('pannenCount', String(shift.pannen));
+    $('pannenMinus').disabled = shift.pannen <= 0;
+    $('pannenPlus').disabled = shift.pannen >= M.PANNEN_MAX;
+    setText('pannenHint', 'Wird mit der Schicht gespeichert.');
+  } else {
+    const last = store.lastFinished();
+    setText('statusText', 'Kein Dienst aktiv');
+    setText('percentText', '0 %');
+    $('percentText').classList.remove('over');
+    setText('timeText', last
+      ? 'Letzter Dienst: ' + M.formatShortDate(last.start) + ', ' + M.formatDuration(last.end - last.start) + ' Std.'
+      : ' ');
+    setProgress(0, false, 0);
+    setText('infoText', 'Tippe auf „Dienstbeginn“, sobald deine Schicht startet.');
+    // Der Zähler zeigt bis zum nächsten Dienstbeginn den Stand der letzten Schicht.
+    setText('pannenCount', String(last ? last.pannen : 0));
+    $('pannenMinus').disabled = true;
+    $('pannenPlus').disabled = true;
+    setText('pannenHint', 'Zählt ab dem nächsten Dienstbeginn wieder von 0.');
+  }
+
+  show('accountCard', ui.user === null);
+  $('accountCardButton').disabled = ui.loginBusy;
+  show('installCard', push.isIos() && !push.isStandalone() && !localStorage.getItem(INSTALL_HINT_KEY));
+
+  const active = !!ui.user && store.accountComplete();
+  show('visibleRow', active);
+  $('visibleSwitch').checked = store.state.visible;
+  setText('friendsButton', active ? 'Freunde anzeigen' : 'Einrichten');
+  setText('friendsSummary', friendsSummary(active, now));
+  setText('versionText', 'Version ' + APP_VERSION + (DEV ? ' (Testbau)' : ''));
+}
+
+function setProgress(fraction, over, percent) {
+  const bar = $('progress');
+  bar.classList.toggle('over', over);
+  bar.setAttribute('aria-valuenow', String(Math.min(100, percent)));
+  bar.setAttribute('aria-label', 'Fortschritt ' + percent + ' Prozent');
+  $('progressFill').style.width = (fraction * 100).toFixed(2) + '%';
+  $('car').style.left = 'calc(' + (fraction * 100).toFixed(2) + '% - ' + (fraction * 48).toFixed(1) + 'px)';
+}
+
+function friendsSummary(active, now) {
+  if (!active) return 'Sieh, welche Freunde gerade im Dienst sind – und zeig ihnen, wenn du es bist.';
+  if (ui.friends === null) return ui.connected ? 'Freunde werden geladen …' : 'Keine Verbindung – Freunde werden angezeigt, sobald du online bist.';
+  if (ui.friends.length === 0) return 'Noch keine Freunde hinzugefügt.';
+  const onDuty = FM.sortForDisplay(ui.friends, now).filter((friend) => FM.isOnDuty(friend.since, now));
+  if (onDuty.length === 0) return 'Gerade ist kein Freund im Dienst.';
+  const names = onDuty.map((friend) => friend.name || 'Unbekannt');
+  const shown = names.slice(0, 2).join(', ');
+  return 'Im Dienst: ' + (names.length > 2 ? shown + ' und ' + (names.length - 2) + ' weitere' : shown);
+}
+
+function renderHistory() {
+  const entries = store.historyList();
+  const pending = entries.filter((entry) => entry.dirty).length;
+  let backup;
+  if (!ui.user) {
+    backup = 'Nur in diesem Browser gespeichert. Melde dich unter „Konto und Sicherung“ an, um die Historie zu sichern.';
+  } else if (entries.length === 0) {
+    backup = 'Abgeschlossene Schichten werden in deinem Konto gesichert.';
+  } else if (pending === 0) {
+    backup = entries.length === 1 ? 'Die Schicht ist in deinem Konto gesichert.' : 'Alle ' + entries.length + ' Schichten sind in deinem Konto gesichert.';
+  } else {
+    backup = pending + ' von ' + entries.length + ' Schichten noch nicht gesichert – wird nachgeholt, sobald Verbindung besteht.';
+  }
+  setText('historyBackup', backup);
+  show('historyEmpty', entries.length === 0);
+
+  const key = JSON.stringify([entries, !!ui.user]);
+  const list = $('historyList');
+  if (list.dataset.key === key) return;
+  list.dataset.key = key;
+  list.replaceChildren(...entries.map((entry) => {
+    const duration = entry.end - entry.start;
+    const sameDay = M.isSameDay(entry.start, entry.end);
+    return el('li', {}, [
+      el('p', { class: 'title', text: M.formatDate(entry.start) }),
+      el('p', { class: 'line', text: M.formatTime(entry.start) + ' – ' + M.formatTime(entry.end) + ' Uhr' + (sameDay ? '' : ' (Folgetag)') }),
+      el('p', { class: 'line', text: 'Dauer: ' + M.formatDuration(duration) + ' Std. (' + M.percent(duration) + ' %)' }),
+      el('p', { class: 'line', text: 'Pannen: ' + entry.pannen }),
+      entry.auto ? el('p', { class: 'line', text: 'Automatisch nach 10 Stunden beendet' }) : null,
+      ui.user && entry.dirty ? el('span', { class: 'badge', text: 'wartet auf Sicherung' }) : null,
+    ]);
+  }));
+}
+
+function ownStatus(now) {
+  const shift = store.state.shift;
+  const visible = store.state.visible;
+  if (!shift) return visible ? 'Sobald du im Dienst bist, sehen dich deine Freunde.' : 'Freunde sehen nicht, wenn du im Dienst bist.';
+  if (!visible) return 'Du bist im Dienst, aber für Freunde unsichtbar.';
+  if (store.state.statusSince === store.wantedStatus(now)) return 'Freunde sehen dich im Dienst seit ' + M.formatTime(shift.start) + ' Uhr.';
+  return 'Du bist im Dienst – dein Status wird übertragen …';
+}
+
+/**
+ * Das eigene Freunde-Konto: der Live-Stand aus der Datenbank, sonst das zuletzt Bekannte (ohne
+ * Verbindung oder solange die Live-Verbindung noch aufgebaut wird). null = noch nichts bekannt.
+ */
+function knownAccount() {
+  if (!ui.user) return null;
+  if (ui.account) return ui.account;
+  const stored = store.state.account;
+  if (!stored) return null;
+  return {
+    uid: ui.user.uid,
+    code: stored.code,
+    name: stored.name,
+    notify: store.state.notify,
+    visible: store.state.visible,
+    outgoing: [],
+    complete: store.accountComplete(),
+  };
+}
+
+function renderFriends(now) {
+  const signedIn = !!ui.user;
+  const known = knownAccount();
+  const complete = signedIn && !!known && known.complete;
+  const loading = ui.user === undefined || (signedIn && !known);
+
+  show('friendsIntro', ui.user === null);
+  $('friendsLogin').disabled = ui.loginBusy;
+  show('friendsLoading', loading);
+  show('friendsSetup', signedIn && !!known && !known.complete);
+  show('friendsMain', complete);
+  show('friendsOffline', signedIn && !ui.connected && !loading);
+  $('setupDone').disabled = ui.working;
+  if (!complete) return;
+
+  setText('ownCode', FM.formatCode(known.code));
+  setText('ownName', 'Angezeigt als: ' + known.name);
+  setText('ownStatus', ownStatus(now));
+  for (const id of ['editName', 'addButton', 'shareCode']) $(id).disabled = ui.working || ui.leaving;
+
+  // Anfragen an mich
+  show('incomingBlock', ui.incoming.length > 0);
+  renderList('incomingList', ui.incoming, (request) => el('li', {}, [
+    el('p', { class: 'title', text: request.name + ' möchte dein Freund sein' }),
+    el('p', { class: 'line', text: 'Freundescode ' + FM.formatCode(request.code) }),
+    el('div', { class: 'actions' }, [
+      el('button', { class: 'text-button strong', type: 'button', text: 'Annehmen', onclick: () => acceptRequest(request) }),
+      el('button', { class: 'text-button', type: 'button', text: 'Ablehnen', onclick: () => friendAction(() => friendsApi.decline(knownAccount(), request)) }),
+    ]),
+  ]));
+
+  // Freunde
+  const friends = ui.friends === null ? [] : FM.sortForDisplay(ui.friends, now);
+  show('friendsEmpty', ui.friends !== null && friends.length === 0);
+  renderList('friendsList', friends.map((friend) => ({ ...friend, onDuty: FM.isOnDuty(friend.since, now) })), (friend) => {
+    const name = friend.name || 'Unbekannt';
+    return el('li', {}, [
+      el('div', { class: 'item-row' }, [
+        el('div', {}, [
+          el('p', { class: 'title', text: name }),
+          el('p', {
+            class: friend.onDuty ? 'line on-duty' : 'line',
+            text: friend.onDuty ? 'Im Dienst seit ' + M.formatTime(friend.since) + ' Uhr' : 'Nicht im Dienst',
+          }),
+        ]),
+        el('button', { class: 'text-button', type: 'button', text: 'Entfernen', 'aria-label': 'Freund entfernen: ' + name, onclick: () => confirmRemove(friend.uid, name) }),
+      ]),
+    ]);
+  });
+
+  // Eigene offene Anfragen
+  renderList('outgoingList', known.outgoing, (code) => el('li', { class: 'item-row' }, [
+    el('div', {}, [el('p', { class: 'small', text: 'Anfrage an ' + FM.formatCode(code) + ' – wartet auf Bestätigung' })]),
+    el('button', { class: 'text-button', type: 'button', text: 'Zurückziehen', onclick: () => friendAction(() => friendsApi.cancelRequest(ui.user.uid, code)) }),
+  ]));
+
+  for (const radio of document.querySelectorAll('input[name="notify"]')) radio.checked = radio.value === store.state.notify;
+  const pushHint = friendsPushHint();
+  show('friendsPushHint', !!pushHint.text);
+  setText('friendsPushHint', pushHint.text);
+  show('friendsPushButton', pushHint.button);
+}
+
+/** Baut eine Liste nur dann neu auf, wenn sich ihr Inhalt geändert hat (sonst flackern Schaltflächen). */
+function renderList(id, items, build) {
+  const list = $(id);
+  const key = JSON.stringify(items);
+  if (list.dataset.key === key) return;
+  list.dataset.key = key;
+  list.replaceChildren(...items.map(build));
+}
+
+function pushState() {
+  const state = push.permission();
+  if (state === 'unsupported') {
+    return push.isIos() && !push.isStandalone()
+      ? { text: 'Auf dem iPhone gibt es Benachrichtigungen nur für die App auf dem Home-Bildschirm: in Safari auf „Teilen“ und dann auf „Zum Home-Bildschirm“ tippen.', button: null }
+      : { text: 'Dieser Browser unterstützt keine Benachrichtigungen.', button: null };
+  }
+  if (!ui.user) return { text: 'Melde dich an, um Benachrichtigungen zu bekommen.', button: null };
+  if (state === 'denied') {
+    return { text: 'Benachrichtigungen sind für diese App blockiert. Erlaube sie in den Einstellungen des Browsers bzw. des Geräts.', button: null };
+  }
+  if (state === 'granted' && store.state.push.wanted) {
+    const ready = typeof store.state.push.uploaded === 'string';
+    const problem = ready ? '' : push.registerProblem();
+    return {
+      text: ready ? 'Eingeschaltet.' : 'Eingeschaltet – wird eingerichtet, sobald Verbindung besteht.' + (problem ? ' (Technischer Hinweis: ' + problem + ')' : ''),
+      button: 'Benachrichtigungen ausschalten',
+    };
+  }
+  return { text: 'Ausgeschaltet.', button: 'Benachrichtigungen einschalten' };
+}
+
+function friendsPushHint() {
+  if (store.state.notify === 'off') return { text: '', button: false };
+  const state = pushState();
+  if (push.permission() === 'granted' && store.state.push.wanted) return { text: '', button: false };
+  if (state.button) return { text: 'Benachrichtigungen sind auf diesem Gerät ausgeschaltet – so kommt keine Meldung an.', button: true };
+  return { text: state.text, button: false };
+}
+
+function renderAccount() {
+  const signedIn = !!ui.user;
+  setText('accountState', ui.user === undefined
+    ? 'Einen Moment …'
+    : signedIn
+      ? 'Du bist mit deinem Google-Konto angemeldet.'
+      : 'Nicht angemeldet – alles bleibt nur in diesem Browser.');
+  show('accountLogin', ui.user === null);
+  show('accountLoginNote', ui.user === null);
+  $('accountLogin').disabled = ui.loginBusy;
+
+  const entries = store.historyList();
+  const pending = entries.filter((entry) => entry.dirty).length;
+  setText('backupState', !signedIn
+    ? 'Nicht aktiv. ' + (entries.length ? entries.length + (entries.length === 1 ? ' Schicht liegt' : ' Schichten liegen') + ' nur in diesem Browser.' : '')
+    : pending === 0
+      ? 'Aktiv. ' + (entries.length === 1 ? '1 Schicht ist' : entries.length + ' Schichten sind') + ' gesichert.'
+      : 'Aktiv. ' + pending + ' von ' + entries.length + ' Schichten warten noch auf die Übertragung.');
+
+  const state = pushState();
+  setText('pushState', state.text);
+  show('pushButton', !!state.button);
+  if (state.button) setText('pushButton', state.button);
+
+  show('accountActions', signedIn);
+  $('signOutButton').disabled = ui.leaving;
+  $('deleteButton').disabled = ui.leaving;
+}
+
+// ------------------------------------------------------------------ Dienst
+
+function requestPersistence() {
+  // Bittet den Browser, die Daten dieser Seite nicht von sich aus zu löschen.
+  try {
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  } catch (e) {
+    // nicht überall vorhanden
+  }
+}
+
+function onShiftButton() {
+  const now = Date.now();
+  if (now < ui.shiftLockUntil) return;
+  ui.shiftLockUntil = now + 800; // schützt vor einem versehentlichen Doppeltipp
+  setTimeout(scheduleRender, 820);
+  if (store.state.shift) {
+    const entry = store.endShift(now);
+    sync.request();
+    toast('Dienst beendet (' + M.formatDuration(entry.end - entry.start) + ' Std.) und in der Historie gespeichert.', {
+      action: 'Rückgängig',
+      ms: 8000,
+      onAction: () => {
+        if (store.undoEnd(entry.start, Date.now())) sync.request();
+        render();
+      },
+    });
+  } else {
+    hideToast();
+    store.startShift(now);
+    requestPersistence();
+    sync.request();
+  }
+  render();
+}
+
+function onPannen(delta) {
+  if (store.changePannen(delta, Date.now())) sync.request();
+  render();
+}
+
+async function localNote(title, body, tag, url) {
+  if (!(await push.showLocal(title, body, tag, url))) toast(title + ' – ' + body, { ms: 8000 });
+}
+
+function onTick() {
+  const now = Date.now();
+  const result = store.tick(now);
+  if (result.autoEnded) {
+    localNote('Dienst automatisch beendet', 'Nach 10 Stunden wurde das Dienstende automatisch gespeichert.', 'dienst-' + result.autoEnded.start + '-ende', '/#historie');
+    sync.request();
+  }
+  const shift = store.state.shift;
+  if (shift && result.half) localNote('Halbzeit', 'Die Hälfte hast du geschafft, weiter so.', 'dienst-' + shift.start + '-halb', '/');
+  if (shift && result.lastHour) localNote('Fast geschafft', 'Nur noch 1 Stunde, gleich ist Feierabend.', 'dienst-' + shift.start + '-stunde', '/');
+  render();
+}
+
+// ------------------------------------------------------------------ Anmeldung
+
+async function login(from) {
+  if (ui.loginBusy) return;
+  ui.loginBusy = true;
+  render();
+  try {
+    localStorage.setItem(RETURN_KEY, from);
+    await startLogin('signin'); // verlässt die Seite Richtung Google
+  } catch (e) {
+    ui.loginBusy = false;
+    render();
+    showLoginError(e);
+  }
+}
+
+function showLoginError(error) {
+  const kind = error && error.kind;
+  if (kind === 'cancelled') return;
+  if (kind === 'network') {
+    info('Anmeldung nicht möglich', 'Keine Internetverbindung. Bitte später noch einmal versuchen.');
+  } else if (kind === 'mismatch') {
+    info('Anmeldung nicht möglich', 'Bitte bestätige mit demselben Google-Konto, mit dem du angemeldet bist.');
+  } else {
+    info('Anmeldung nicht möglich', 'Die Anmeldung mit Google hat nicht geklappt. Bitte prüfe die Internetverbindung und versuche es noch einmal.\n\nTechnischer Hinweis: ' +
+      String((error && error.message) || error).slice(0, 160));
+  }
+}
+
+let stopWatching = [];
+const lists = { code: null, stopIncoming: null, stopFriends: null, outgoing: new Map() };
+
+function stopLists() {
+  if (lists.stopIncoming) lists.stopIncoming();
+  if (lists.stopFriends) lists.stopFriends();
+  for (const stop of lists.outgoing.values()) stop();
+  lists.code = null;
+  lists.stopIncoming = null;
+  lists.stopFriends = null;
+  lists.outgoing.clear();
+}
+
+function onUserChanged(user) {
+  for (const stop of stopWatching) stop();
+  stopWatching = [];
+  stopLists();
+  ui.user = user ? { uid: user.uid } : null;
+  ui.account = null;
+  ui.friends = null;
+  ui.incoming = [];
+  ui.connected = false;
+  ui.loginBusy = false;
+  push.publishSession(user ? user.uid : null);
+  sync.setUser(user ? user.uid : null);
+  if (user) {
+    requestPersistence();
+    startWatching(user.uid);
+  }
+  render();
+}
+
+function startWatching(uid) {
+  const failed = () => {}; // z. B. kurz nach dem Löschen des Kontos – die Anzeige räumt gleich auf
+  stopWatching.push(watchConnected((on) => {
+    ui.connected = on;
+    if (on) sync.request();
+    scheduleRender();
+  }));
+  stopWatching.push(friendsApi.watchAccount(uid, (account) => {
+    if (!ui.user || ui.user.uid !== uid) return;
+    ui.account = account;
+    store.setAccount({ code: account.code, name: account.name });
+    store.applyRemoteSettings(account.visible ?? undefined, account.notify ?? undefined);
+    watchLists(uid, account);
+    sync.request();
+    scheduleRender();
+  }, failed));
+  // Der laufende Dienst wurde auf einem anderen Gerät (oder vom Push-Dienst) geändert.
+  stopWatching.push(watch('shift/' + uid, () => sync.request(), failed));
+}
+
+function watchLists(uid, account) {
+  const code = account.complete ? account.code : null;
+  if (code !== lists.code) {
+    if (lists.stopIncoming) lists.stopIncoming();
+    if (lists.stopFriends) lists.stopFriends();
+    lists.stopIncoming = null;
+    lists.stopFriends = null;
+    lists.code = code;
+    ui.incoming = [];
+    ui.friends = null;
+    if (code) {
+      lists.stopIncoming = friendsApi.watchIncoming(code, (list) => {
+        ui.incoming = list;
+        scheduleRender();
+      });
+      lists.stopFriends = friendsApi.watchFriends(uid, (list) => {
+        ui.friends = list;
+        scheduleRender();
+      });
+    }
+  }
+  // Eigene Anfragen: Sobald eine beantwortet wurde, von der Merkliste streichen.
+  for (const [target, stop] of [...lists.outgoing]) {
+    if (!account.outgoing.includes(target)) {
+      stop();
+      lists.outgoing.delete(target);
+    }
+  }
+  for (const target of account.outgoing) {
+    if (lists.outgoing.has(target)) continue;
+    lists.outgoing.set(target, friendsApi.watchRequestOpen(uid, target, (open) => {
+      if (!open) friendsApi.forgetOutgoing(uid, target).catch(() => {});
+    }));
+  }
+}
+
+// ------------------------------------------------------------------ Freunde: Eingaben
+
+/** Führt einen Schreibzugriff aus und meldet, wenn er nicht geklappt hat. */
+async function friendAction(block, rejectedText = TEXT.writeFailed) {
+  if (ui.working || !ui.user) return false;
+  if (!navigator.onLine) {
+    toast(TEXT.offline);
+    return false;
+  }
+  ui.working = true;
+  render();
+  try {
+    await block();
+    return true;
+  } catch (e) {
+    if (e instanceof RejectedError) toast(rejectedText);
+    else if (e instanceof OfflineError) toast(TEXT.offline);
+    else toast(TEXT.writeFailed);
+    return false;
+  } finally {
+    ui.working = false;
+    render();
+  }
+}
+
+function onSetup(event) {
+  event.preventDefault();
+  const account = knownAccount();
+  if (!ui.user || !account) return;
+  const uid = ui.user.uid;
+  const name = FM.cleanName($('setupName').value);
+  const valid = FM.isValidName(name);
+  show('setupNameError', !valid);
+  if (!valid) return;
+  const visible = $('setupVisible').checked;
+  const notify = FM.notifyMode((document.querySelector('input[name="setupNotify"]:checked') || {}).value);
+  // Die Frage nach der Erlaubnis muss direkt aus dem Tipp kommen – deshalb vor allem anderen.
+  // Auf die Antwort wird nicht gewartet: Der Browser lässt die Frage beliebig lange offen.
+  if (notify !== 'off') enablePushFromTap();
+  const existingCode = account.code;
+  friendAction(async () => {
+    if (!existingCode) {
+      await friendsApi.createAccount(uid, name, visible, notify);
+      store.applyRemoteSettings(visible, notify);
+    } else {
+      // Den Code gibt es schon (unvollständiges Konto): nur ergänzen, was fehlt.
+      await friendsApi.setName(uid, name);
+      store.setVisible(visible);
+      store.setNotify(notify);
+    }
+    sync.request();
+  });
+}
+
+function onAdd(event) {
+  event.preventDefault();
+  const account = knownAccount();
+  if (!ui.user || !account || !account.complete) return;
+  const code = FM.normalizeCode($('addCode').value);
+  let problem = null;
+  if (!FM.isValidCode(code)) problem = 'Ein Freundescode hat sechs Ziffern.';
+  else if (code === account.code) problem = 'Das ist dein eigener Code.';
+  else if (account.outgoing.includes(code)) problem = 'An diesen Code hast du schon eine Anfrage geschickt.';
+  setText('addError', problem || '');
+  show('addError', !!problem);
+  if (problem) return;
+  $('addCode').blur();
+  friendAction(() => friendsApi.sendRequest(account, code), TEXT.requestRejected).then((done) => {
+    if (!done) return;
+    $('addCode').value = '';
+    toast('Anfrage gesendet. Dein Freund muss sie noch bestätigen.');
+  });
+}
+
+function acceptRequest(request) {
+  friendAction(() => friendsApi.accept(knownAccount(), request)).then((done) => {
+    if (done) toast('Ihr seid jetzt befreundet: ' + request.name);
+  });
+}
+
+async function confirmRemove(friendUid, name) {
+  const yes = await ask({
+    title: name + ' entfernen?',
+    text: 'Ihr seht dann gegenseitig nicht mehr, wann der andere im Dienst ist.',
+    ok: 'Entfernen',
+  });
+  if (yes && ui.user) friendAction(() => friendsApi.removeFriend(ui.user.uid, friendUid));
+}
+
+async function editName() {
+  const account = knownAccount();
+  if (!ui.user || !account) return;
+  const value = await ask({
+    title: 'Anzeigename ändern',
+    ok: 'Speichern',
+    input: { label: 'Anzeigename', value: account.name || '' },
+    validate: (text) => (FM.isValidName(FM.cleanName(text)) ? null : 'Bitte gib einen Namen ein (höchstens 30 Zeichen).'),
+  });
+  if (value === null || !ui.user) return;
+  const name = FM.cleanName(value);
+  if (name !== account.name) friendAction(() => friendsApi.setName(ui.user.uid, name));
+}
+
+async function shareCode(copyOnly) {
+  const account = knownAccount();
+  const code = account && account.code;
+  if (!code) return;
+  const text = 'Mein Freundescode im Dienstzeit Tracker: ' + code;
+  if (!copyOnly && navigator.share) {
+    try {
+      await navigator.share({ text });
+      return;
+    } catch (e) {
+      if (e && e.name === 'AbortError') return; // abgebrochen
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(copyOnly ? code : text);
+    toast('Code kopiert');
+  } catch (e) {
+    toast('Dein Code: ' + FM.formatCode(code));
+  }
+}
+
+// ------------------------------------------------------------------ Benachrichtigungen
+
+/**
+ * Schaltet die Benachrichtigungen dieses Geräts ein und fragt dazu – falls nötig – um Erlaubnis.
+ * Muss direkt aus einem Tipp kommen. Die Antwort kann beliebig lange ausbleiben (der Browser lässt
+ * die Frage offen), deshalb wartet nichts anderes darauf.
+ */
+function enablePushFromTap() {
+  const uid = ui.user ? ui.user.uid : null;
+  const apply = (result) => {
+    // Nur, wenn inzwischen niemand anderes angemeldet ist.
+    if (result === 'granted' && uid && ui.user && ui.user.uid === uid) {
+      store.setPush({ wanted: true });
+      sync.request();
+    }
+    render();
+    return result;
+  };
+  const state = push.permission();
+  if (state !== 'default') return Promise.resolve(apply(state));
+  return push.askPermission().then(apply);
+}
+
+async function togglePush() {
+  if (!ui.user) return;
+  if (store.state.push.wanted && push.permission() === 'granted') {
+    store.setPush({ wanted: false });
+    sync.request();
+    render();
+    return;
+  }
+  const result = await enablePushFromTap(); // direkt aus dem Tipp
+  if (result === 'denied') toast('Benachrichtigungen wurden nicht erlaubt.');
+}
+
+// ------------------------------------------------------------------ Abmelden und Konto löschen
+
+async function confirmSignOut() {
+  const yes = await ask({
+    title: 'Abmelden?',
+    text: 'Dieses Gerät wird abgemeldet: Schichten werden hier nicht mehr gesichert, Freunde sehen deinen Dienst nicht mehr und du bekommst hier keine Benachrichtigungen. Dein Konto, deine Sicherung und deine Freunde bleiben erhalten.',
+    ok: 'Abmelden',
+  });
+  if (!yes || ui.leaving || !ui.user) return;
+  ui.leaving = true;
+  render();
+  try {
+    // Erst zurücknehmen, was dieses Gerät gesetzt hat – sonst bliebe es für Freunde „im Dienst“
+    // bzw. bekäme weiter Benachrichtigungen.
+    if (!(await sync.retire())) {
+      toast('Zum Abmelden wird eine Internetverbindung gebraucht.');
+      return;
+    }
+    sync.setUser(null);
+    await push.unregisterPush(false);
+    await push.clearShown();
+    await signOut(auth);
+  } finally {
+    ui.leaving = false;
+    render();
+  }
+}
+
+function needsFreshLogin() {
+  const user = auth.currentUser;
+  const last = user && user.metadata && user.metadata.lastSignInTime ? Date.parse(user.metadata.lastSignInTime) : 0;
+  return !(Date.now() - last < RECENT_LOGIN_MS);
+}
+
+async function confirmDelete() {
+  if (!auth.currentUser) return;
+  // Was der Dialog ankündigt, passiert danach auch – selbst wenn er länger offen bleibt.
+  const announced = needsFreshLogin();
+  let text = 'Gelöscht werden die Sicherung deiner Schichten, dein laufender Dienst im Konto, dein Freundescode, dein Anzeigename, dein Status, alle Freundschaften und Anfragen sowie die Verknüpfung mit deinem Google-Konto. Bei deinen Freunden verschwindest du aus der Liste. Die Schichten und die Historie auf diesem Gerät bleiben erhalten.';
+  if (announced) text += '\n\nZur Sicherheit öffnet sich danach noch einmal Googles Anmeldeseite: Bitte bestätige dort mit demselben Google-Konto. Erst dann wird gelöscht.';
+  const yes = await ask({ title: 'Konto endgültig löschen?', text, ok: 'Endgültig löschen' });
+  if (!yes || !auth.currentUser) return;
+  if (!navigator.onLine) {
+    toast(TEXT.offline);
+    return;
+  }
+  // Firebase löscht ein Anmeldekonto nur kurz nach einer Anmeldung. Liegt sie länger zurück,
+  // wird die Identität zuerst noch einmal bei Google bestätigt.
+  if (announced || needsFreshLogin()) reauthenticate();
+  else deleteNow();
+}
+
+async function reauthenticate() {
+  try {
+    localStorage.setItem(RETURN_KEY, 'account');
+    await startLogin('delete');
+  } catch (e) {
+    showLoginError(e);
+  }
+}
+
+async function deleteNow() {
+  const user = auth.currentUser;
+  if (!user || ui.leaving) return;
+  ui.leaving = true;
+  render();
+  let loginNeeded = false;
+  // Ab hier gleicht nichts mehr ab – sonst entstünden nach dem Löschen neue Einträge.
+  sync.setUser(null);
+  try {
+    await friendsApi.deleteAccountData(user.uid);
+    await push.unregisterPush(true);
+    await deleteUser(user);
+    store.forgetUser();
+    await push.clearShown();
+    toast('Dein Konto wurde gelöscht.');
+    if (ui.view !== 'home') goHome();
+  } catch (e) {
+    if (e && e.code === 'auth/requires-recent-login') {
+      loginNeeded = true;
+    } else {
+      toast('Das Konto konnte nicht vollständig gelöscht werden. Bitte Internetverbindung prüfen und noch einmal versuchen.', { ms: 8000 });
+      if (auth.currentUser) sync.setUser(auth.currentUser.uid);
+    }
+  } finally {
+    ui.leaving = false;
+    render();
+  }
+  // Die Daten sind schon weg; für das Anmeldekonto braucht es die Bestätigung.
+  if (loginNeeded) reauthenticate();
+}
+
+// ------------------------------------------------------------------ Start
+
+function bind() {
+  $('backButton').addEventListener('click', goBack);
+  $('helpButton').addEventListener('click', () => navigate('help'));
+  $('historyButton').addEventListener('click', () => navigate('history'));
+  $('accountButton').addEventListener('click', () => navigate('account'));
+  $('friendsButton').addEventListener('click', () => navigate('friends'));
+  $('friendsAccount').addEventListener('click', () => navigate('account'));
+  $('shiftButton').addEventListener('click', onShiftButton);
+  $('pannenMinus').addEventListener('click', () => onPannen(-1));
+  $('pannenPlus').addEventListener('click', () => onPannen(1));
+  $('visibleSwitch').addEventListener('change', (event) => {
+    store.setVisible(event.target.checked);
+    sync.request();
+    render();
+  });
+  $('accountCardButton').addEventListener('click', () => login('home'));
+  $('accountLogin').addEventListener('click', () => login('account'));
+  $('friendsLogin').addEventListener('click', () => login('friends'));
+  $('installDismiss').addEventListener('click', () => {
+    localStorage.setItem(INSTALL_HINT_KEY, '1');
+    render();
+  });
+  $('updateButton').addEventListener('click', () => location.reload());
+  $('friendsSetup').addEventListener('submit', onSetup);
+  $('addForm').addEventListener('submit', onAdd);
+  $('editName').addEventListener('click', editName);
+  $('shareCode').addEventListener('click', () => shareCode(false));
+  $('copyCode').addEventListener('click', () => shareCode(true));
+  for (const radio of document.querySelectorAll('input[name="notify"]')) {
+    radio.addEventListener('change', () => {
+      store.setNotify(radio.value);
+      sync.request();
+      render();
+    });
+  }
+  $('friendsPushButton').addEventListener('click', togglePush);
+  $('pushButton').addEventListener('click', togglePush);
+  $('signOutButton').addEventListener('click', confirmSignOut);
+  $('deleteButton').addEventListener('click', confirmDelete);
+
+  window.addEventListener('popstate', () => showView(viewFromHash()));
+  window.addEventListener('hashchange', () => showView(viewFromHash()));
+  window.addEventListener('online', () => {
+    sync.request();
+    render();
+  });
+  window.addEventListener('offline', render);
+  // Ein zweiter Reiter derselben App hat etwas geändert.
+  window.addEventListener('storage', (event) => {
+    if (event.key !== STORAGE_KEY) return;
+    store.reload();
+    sync.request();
+  });
+
+  let hiddenTimer = null;
+  document.addEventListener('visibilitychange', () => {
+    clearTimeout(hiddenTimer);
+    if (document.visibilityState === 'visible') {
+      setLive(true);
+      onTick();
+      sync.request();
+    } else {
+      // Im Hintergrund braucht die Seite keine Live-Verbindung.
+      hiddenTimer = setTimeout(() => setLive(false), HIDDEN_DISCONNECT_MS);
+    }
+  });
+}
+
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) return; // erster Start: nichts zu melden
+    ui.updateReady = true;
+    scheduleRender();
+  });
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    const message = event.data || {};
+    if (message.kind === 'push') {
+      // Der Push-Dienst hat etwas gemeldet (z. B. das automatische Dienstende): Stand neu holen.
+      sync.refreshHistory();
+    } else if (message.kind === 'open' && typeof message.url === 'string') {
+      const hash = message.url.includes('#') ? message.url.slice(message.url.indexOf('#')) : '';
+      const view = Object.keys(VIEWS).find((name) => VIEWS[name].hash === hash) || 'home';
+      navigate(view);
+    }
+  });
+}
+
+async function start() {
+  // Eine Adresse für alle: Der Speicher des Browsers gilt je Adresse.
+  if (location.hostname.endsWith('.firebaseapp.com')) {
+    location.replace('https://' + location.hostname.replace('.firebaseapp.com', '.web.app') + '/');
+    return;
+  }
+  bind();
+  registerServiceWorker();
+  store.subscribe(scheduleRender);
+
+  // Zuerst: Ist dieser Aufruf der Rücksprung von Googles Anmeldeseite?
+  let loginResult = null;
+  let loginError = null;
+  try {
+    loginResult = await completeLogin();
+  } catch (e) {
+    loginError = e;
+  }
+  const returnTo = localStorage.getItem(RETURN_KEY);
+  if (loginResult || loginError) {
+    localStorage.removeItem(RETURN_KEY);
+    if (returnTo && VIEWS[returnTo] && returnTo !== 'home') history.replaceState(null, '', '/' + VIEWS[returnTo].hash);
+  }
+
+  showView(viewFromHash());
+  onTick();
+  setInterval(onTick, 1000);
+  onUser(onUserChanged);
+
+  if (loginError) showLoginError(loginError);
+  if (loginResult && loginResult.purpose === 'delete') {
+    await auth.authStateReady();
+    deleteNow();
+  }
+}
+
+if (DEV) {
+  // Zugriff für die automatischen Tests des Test-Baus.
+  window.__dz = { store, sync, ui, auth, devSignIn, push, render };
+}
+
+start();

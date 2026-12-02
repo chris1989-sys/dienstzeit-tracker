@@ -20,4 +20,9 @@ data class Shift(
     val notifiedHalf: Boolean = false,
     /** Hinweis bei 420 Minuten wurde schon verarbeitet. */
     val notifiedLastHour: Boolean = false,
+    /**
+     * Sicherung im Konto: die Kennung des Kontos, in dem diese (abgeschlossene) Schicht gesichert
+     * ist. Leer = noch nicht gesichert bzw. niemand angemeldet (siehe backup/BackupSync).
+     */
+    val backupUid: String? = null,
 )

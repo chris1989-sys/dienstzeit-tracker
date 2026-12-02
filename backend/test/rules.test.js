@@ -343,22 +343,27 @@ test('Status: eine einseitige Verbindung reicht nicht zum Lesen', async () => {
 test('Oberste Ebenen sind fuer niemanden lesbar oder beschreibbar', async () => {
   await threeUsers();
   for (const who of [db('anna'), anon()]) {
-    for (const p of ['/', 'users', 'profiles', 'status', 'friends', 'requests', 'codes', 'pushState']) {
+    for (const p of ['/', 'users', 'profiles', 'status', 'friends', 'requests', 'codes', 'pushState', 'shift', 'history', 'shiftPush']) {
       await assertFails(read(who, p));
     }
     await assertFails(who.ref('irgendwas').set(1));
     await assertFails(who.ref('users').set(null));
     await assertFails(who.ref('status').set(null));
     await assertFails(who.ref('friends/anna').set(null));
+    await assertFails(who.ref('shift').set(null));
+    await assertFails(who.ref('history').set(null));
   }
 });
 
-test('Push-Merkliste ist fuer Apps gesperrt', async () => {
+test('Merklisten des Push-Dienstes sind fuer Apps gesperrt', async () => {
   await register('anna', '111111', 'Anna');
   await admin((d) => d.ref('pushState/anna').set(123));
-  await assertFails(read(db('anna'), 'pushState/anna'));
-  await assertFails(db('anna').ref('pushState/anna').set(1));
-  await assertFails(db('anna').ref('pushState/anna').remove());
+  await admin((d) => d.ref('shiftPush/anna').set({ start: 123, half: true }));
+  for (const p of ['pushState/anna', 'shiftPush/anna']) {
+    await assertFails(read(db('anna'), p));
+    await assertFails(db('anna').ref(p).set(1));
+    await assertFails(db('anna').ref(p).remove());
+  }
 });
 
 // ------------------------------------------------------------------ Konto loeschen
@@ -370,9 +375,14 @@ test('Konto loeschen: ein Schritt entfernt alles, was dem Nutzer gehoert', async
   await sendRequest('cem', '333333', 'Cem', '111111'); // offene Anfrage an Anna
   await register('dora', '444444', 'Dora');
   await sendRequest('anna', '111111', 'Anna', '444444'); // offene Anfrage von Anna
+  const start = Date.now() - 2 * HOUR;
+  await assertSucceeds(db('anna').ref('shift/anna').set({ start, pannen: 1, updatedAt: start }));
+  await assertSucceeds(db('anna').ref('history/anna/' + (start - 24 * HOUR)).set({ start: start - 24 * HOUR, end: start - 16 * HOUR, pannen: 3 }));
 
   await assertSucceeds(db('anna').ref().update({
     'status/anna': null,
+    'shift/anna': null,
+    'history/anna': null,
     'profiles/anna': null,
     'users/anna': null,
     'codes/111111': null,
@@ -391,4 +401,109 @@ test('Konto loeschen: ein Schritt entfernt alles, was dem Nutzer gehoert', async
   });
   // Ben sieht Anna nicht mehr
   await assertFails(read(db('ben'), 'status/anna'));
+});
+
+// ------------------------------------------------------------------ laufender Dienst (Web-App)
+
+const shiftAt = (start, more = {}) => ({ start, pannen: 0, updatedAt: start, ...more });
+
+test('Laufender Dienst: nur der Nutzer selbst liest und schreibt - auch Freunde nicht', async () => {
+  await threeUsers();
+  const start = Date.now();
+  await assertSucceeds(db('anna').ref('shift/anna').set(shiftAt(start)));
+  assert.deepStrictEqual((await assertSucceeds(read(db('anna'), 'shift/anna'))).val(), shiftAt(start));
+  await assertFails(read(db('ben'), 'shift/anna'));   // bestaetigter Freund
+  await assertFails(read(db('cem'), 'shift/anna'));
+  await assertFails(read(anon(), 'shift/anna'));
+  await assertFails(db('ben').ref('shift/anna').set(shiftAt(start)));
+  await assertFails(db('ben').ref('shift/anna/pannen').set(5));
+  await assertFails(db('ben').ref('shift/anna').remove());
+  await assertFails(anon().ref('shift/anna').set(shiftAt(start)));
+  // Zaehler aendern und Dienst beenden
+  await assertSucceeds(db('anna').ref('shift/anna').update({ pannen: 2, updatedAt: Date.now() }));
+  await assertSucceeds(db('anna').ref('shift/anna').remove());
+});
+
+test('Laufender Dienst: Zeiten kommen vom Geraet und duerfen spaeter eintreffen', async () => {
+  const now = Date.now();
+  // offline begonnen, erst Stunden spaeter uebertragen
+  await assertSucceeds(db('anna').ref('shift/anna').set(shiftAt(now - 3 * HOUR, { pannen: 2, updatedAt: now - 2 * HOUR })));
+  await assertSucceeds(db('anna').ref('shift/anna').set(shiftAt(now - 10 * HOUR)));
+  // leicht vorgehende Uhr wird geduldet
+  await assertSucceeds(db('anna').ref('shift/anna').set(shiftAt(now + 10 * 60 * 1000)));
+});
+
+test('Laufender Dienst: unsinnige Angaben werden abgelehnt', async () => {
+  const now = Date.now();
+  const bad = [
+    shiftAt(now + HOUR),                                  // in der Zukunft
+    shiftAt(now - 11 * HOUR),                             // laengst automatisch beendet
+    shiftAt(now, { pannen: -1 }),
+    shiftAt(now, { pannen: 1000 }),
+    shiftAt(now, { pannen: 1.5 }),
+    shiftAt(now, { pannen: '3' }),
+    shiftAt(now, { updatedAt: now - 1000 }),              // Aenderung vor dem Dienstbeginn
+    shiftAt(now - HOUR, { updatedAt: now + HOUR }),       // Aenderung in der Zukunft
+    shiftAt(now, { name: 'Anna' }),                       // unbekanntes Feld
+    { start: now, pannen: 0 },                            // unvollstaendig
+    { start: String(now), pannen: 0, updatedAt: now },
+    'im Dienst',
+  ];
+  for (const value of bad) await assertFails(db('anna').ref('shift/anna').set(value));
+});
+
+// ------------------------------------------------------------------ Sicherung der Schichten
+
+const DAY = 24 * HOUR;
+const entry = (start, hours = 8, more = {}) => ({ start, end: start + hours * HOUR, pannen: 2, ...more });
+
+test('Sicherung: ausschliesslich der Nutzer selbst liest und schreibt', async () => {
+  await threeUsers();
+  const start = Date.now() - DAY;
+  await assertSucceeds(db('anna').ref('history/anna/' + start).set(entry(start)));
+  assert.deepStrictEqual((await assertSucceeds(read(db('anna'), 'history/anna'))).val(), { [start]: entry(start) });
+  for (const other of [db('ben'), db('cem'), anon()]) {
+    await assertFails(read(other, 'history/anna'));
+    await assertFails(read(other, 'history/anna/' + start));
+    await assertFails(read(other, 'history/anna/' + start + '/end'));
+    await assertFails(other.ref('history/anna/' + start).set(entry(start)));
+    await assertFails(other.ref('history/anna/' + start).remove());
+    await assertFails(other.ref('history/anna').remove());
+    await assertFails(other.ref('history/anna/' + (start - DAY)).set(entry(start - DAY)));
+  }
+  // und niemand schreibt zusammen mit Eigenem etwas in die Liste eines anderen
+  await assertFails(db('ben').ref().update({ ['history/ben/' + start]: entry(start), ['history/anna/' + (start - DAY)]: entry(start - DAY) }));
+});
+
+test('Sicherung: viele Eintraege in einem Schritt, einzeln aendern und loeschen', async () => {
+  const base = Date.now() - 30 * DAY;
+  const many = {};
+  for (let i = 0; i < 20; i++) many[base + i * DAY] = entry(base + i * DAY, 8, { auto: i % 5 === 0 });
+  await assertSucceeds(db('anna').ref('history/anna').update(many));
+  assert.strictEqual(Object.keys((await read(db('anna'), 'history/anna')).val()).length, 20);
+  // derselbe Schluessel noch einmal (z. B. vom zweiten Geraet): ueberschreibt, verdoppelt nicht
+  await assertSucceeds(db('anna').ref('history/anna/' + base).set(entry(base, 9)));
+  assert.strictEqual(Object.keys((await read(db('anna'), 'history/anna')).val()).length, 20);
+  await assertSucceeds(db('anna').ref('history/anna/' + base).remove());
+  await assertSucceeds(db('anna').ref('history/anna').remove());
+  assert.strictEqual((await read(db('anna'), 'history/anna')).val(), null);
+});
+
+test('Sicherung: unsinnige Eintraege werden abgelehnt', async () => {
+  const start = Date.now() - DAY;
+  const ref = (key) => db('anna').ref('history/anna/' + key);
+  await assertFails(ref('heute').set(entry(start)));                          // Schluessel keine Zeit
+  await assertFails(ref('123').set(entry(start)));
+  await assertFails(ref(start).set({ start, end: start - 1, pannen: 0 }));    // Ende vor Beginn
+  await assertFails(ref(start).set(entry(start, 10.5)));                      // laenger als 10 Stunden
+  await assertFails(ref(start).set(entry(start, 8, { pannen: -1 })));
+  await assertFails(ref(start).set(entry(start, 8, { pannen: 2.5 })));
+  await assertFails(ref(start).set(entry(start, 8, { auto: 'ja' })));
+  await assertFails(ref(start).set(entry(start, 8, { ort: 'Garage' })));      // unbekanntes Feld
+  await assertFails(ref(start).set({ start, pannen: 0 }));                    // ohne Ende
+  await assertFails(ref(start).set({ end: start + HOUR, pannen: 0 }));        // ohne Beginn
+  const soon = Date.now() - HOUR;
+  await assertFails(ref(soon).set(entry(soon, 3)));                           // Ende liegt in der Zukunft
+  await assertSucceeds(ref(start).set(entry(start, 10, { auto: true })));     // genau 10 Stunden
+  await assertSucceeds(ref(start).set(entry(start, 0)));                      // sofort wieder beendet
 });

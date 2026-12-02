@@ -85,38 +85,75 @@ object CloudRest {
         RETRY,
     }
 
-    suspend fun put(path: String, json: String): Outcome = request("PUT", path, json)
+    /** Antwort auf einen Lesezugriff: [body] ist nur bei [Outcome.OK] gefüllt (JSON-Text). */
+    class Answer(val outcome: Outcome, val body: String?)
 
-    suspend fun delete(path: String): Outcome = request("DELETE", path, null)
+    suspend fun put(path: String, json: String): Outcome = request("PUT", path, json).outcome
 
-    private suspend fun request(method: String, path: String, body: String?): Outcome = withContext(Dispatchers.IO) {
-        val user = Cloud.auth.currentUser ?: return@withContext Outcome.DENIED
-        var outcome = Outcome.RETRY
+    /** Ändert nur die genannten Kinder von [path] (alle zusammen oder gar nicht). */
+    suspend fun patch(path: String, json: String): Outcome = request("PATCH", path, json).outcome
+
+    suspend fun delete(path: String): Outcome = request("DELETE", path, null).outcome
+
+    suspend fun get(path: String): Answer = request("GET", path, null)
+
+    // ------------------------------------------------- nur für Tests
+
+    @Volatile
+    private var testBase: String? = null
+
+    /**
+     * NUR FÜR TESTS (siehe DebugBackend im Ordner src/debug): richtet die Zugriffe auf die lokale
+     * Testumgebung statt auf die echte Datenbank.
+     */
+    fun overrideForTests(base: String?) {
+        testBase = base?.trimEnd('/')
+    }
+
+    private fun urlFor(path: String, token: String, silent: Boolean): URL {
+        val auth = "auth=" + URLEncoder.encode(token, "UTF-8")
+        val quiet = if (silent) "print=silent&" else ""
+        val base = testBase
+            ?: return URL("${Cloud.databaseUrl}/$path.json?$quiet$auth")
+        // Die Testumgebung unterscheidet Datenbanken über den Namen in der Adresse.
+        val namespace = Cloud.databaseUrl.substringAfter("://").substringBefore('.')
+        return URL("$base/$path.json?ns=$namespace&$quiet$auth")
+    }
+
+    private suspend fun request(method: String, path: String, body: String?): Answer = withContext(Dispatchers.IO) {
+        val user = Cloud.auth.currentUser ?: return@withContext Answer(Outcome.DENIED, null)
+        var outcome = Answer(Outcome.RETRY, null)
         // Zweiter Durchlauf nur, falls der Server das Anmelde-Token nicht (mehr) annimmt.
         for (attempt in 0..1) {
             val token = try {
                 user.getIdToken(attempt == 1).await().token
             } catch (e: FirebaseNetworkException) {
-                return@withContext Outcome.RETRY
+                return@withContext Answer(Outcome.RETRY, null)
             } catch (e: Exception) {
-                return@withContext Outcome.DENIED
-            } ?: return@withContext Outcome.DENIED
+                return@withContext Answer(Outcome.DENIED, null)
+            } ?: return@withContext Answer(Outcome.DENIED, null)
 
             outcome = try {
                 send(method, path, body, token)
             } catch (e: IOException) {
-                Outcome.RETRY
+                Answer(Outcome.RETRY, null)
             }
-            if (outcome != Outcome.DENIED) break
+            if (outcome.outcome != Outcome.DENIED) break
         }
         outcome
     }
 
-    private fun send(method: String, path: String, body: String?, token: String): Outcome {
-        val url = URL("${Cloud.databaseUrl}/$path.json?print=silent&auth=${URLEncoder.encode(token, "UTF-8")}")
-        val connection = url.openConnection() as HttpURLConnection
+    private fun send(method: String, path: String, body: String?, token: String): Answer {
+        val read = method == "GET"
+        val connection = urlFor(path, token, silent = !read).openConnection() as HttpURLConnection
         try {
-            connection.requestMethod = method
+            if (method == "PATCH") {
+                // HttpURLConnection kennt PATCH nicht; die Datenbank nimmt es so entgegen.
+                connection.requestMethod = "POST"
+                connection.setRequestProperty("X-HTTP-Method-Override", "PATCH")
+            } else {
+                connection.requestMethod = method
+            }
             connection.connectTimeout = 10_000
             connection.readTimeout = 15_000
             if (body != null) {
@@ -126,9 +163,12 @@ object CloudRest {
             }
             val status = connection.responseCode
             return when {
-                status in 200..299 -> Outcome.OK
-                status == 429 || status >= 500 -> Outcome.RETRY
-                else -> Outcome.DENIED
+                status in 200..299 -> Answer(
+                    Outcome.OK,
+                    if (read) connection.inputStream.use { it.readBytes().toString(Charsets.UTF_8) } else null,
+                )
+                status == 429 || status >= 500 -> Answer(Outcome.RETRY, null)
+                else -> Answer(Outcome.DENIED, null)
             }
         } finally {
             connection.disconnect()

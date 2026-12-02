@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Dienstzeit Tracker</title>
+  <meta name="description" content="Dienstzeit im Blick: Prozentbalken, Pannen-Zähler, Historie mit Sicherung und Freunde im Dienst.">
+  <meta name="theme-color" content="#1F2A37">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Dienstzeit">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="referrer" content="no-referrer">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/assets/style.css">
+  <script type="module" src="/assets/app.js"></script>
+</head>
+<body>
+  <header class="bar">
+    <button id="backButton" class="icon-button" type="button" aria-label="Zurück" hidden>
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15.5 4.5 8 12l7.5 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <h1 id="barTitle">Dienstzeit Tracker</h1>
+    <button id="helpButton" class="text-button on-bar" type="button">Hilfe</button>
+  </header>
+
+  <main>
+    <noscript><p class="card">Diese App braucht JavaScript.</p></noscript>
+
+    <!-- ================================================================ Startseite -->
+    <section id="view-home" class="view">
+      <div id="syncHint" class="hint" role="status" hidden>
+        <span class="spinner" aria-hidden="true"></span>
+        <span id="syncHintText">Wird synchronisiert, sobald Verbindung besteht</span>
+      </div>
+      <div id="updateHint" class="hint" hidden>
+        <span>Eine neue Version der App ist bereit.</span>
+        <button id="updateButton" class="text-button" type="button">Neu laden</button>
+      </div>
+
+      <p id="statusText" class="status">Kein Dienst aktiv</p>
+      <p id="percentText" class="percent">0 %</p>
+      <p id="timeText" class="time">&nbsp;</p>
+
+      <div id="progress" class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Fortschritt 0 Prozent">
+        <div class="progress-lane">
+          <svg id="car" class="car" viewBox="0 0 48 31" width="48" height="31" aria-hidden="true">
+            <g transform="translate(0 3)">
+              <path d="M25,0.4 L25,-1.6 M21.2,1.6 L19.8,0.2 M28.8,1.6 L30.2,0.2" stroke="#FF8F00" stroke-width="1" stroke-linecap="round" fill="none"/>
+              <path fill="#FF6D00" d="M22.8,5.2 L22.8,3.6 Q22.8,1.6 25,1.6 Q27.2,1.6 27.2,3.6 L27.2,5.2 Z"/>
+              <path class="car-dark" d="M22,5 h6 v1.2 h-6 z"/>
+              <path fill="#FFCC00" d="M3,21 L3,15.5 Q3,13.5 5,13.2 L13,12 L17.5,6.8 Q18.2,6 19.4,6 L30.5,6 Q31.8,6 32.8,6.9 L38.5,12 L43.5,13.4 Q46,14 46,16.5 L46,21 Q46,22.5 44.5,22.5 L4.5,22.5 Q3,22.5 3,21 Z"/>
+              <path fill="#37474F" d="M15.4,12 L18.7,8.1 Q19.1,7.6 19.8,7.6 L24,7.6 L24,12 Z"/>
+              <path fill="#37474F" d="M25.8,7.6 L30.2,7.6 Q30.9,7.6 31.5,8.1 L35.9,12 L25.8,12 Z"/>
+              <path fill="#E6A800" d="M3,18.6 h43 v1.4 h-43 z"/>
+              <path fill="#FFF8E1" d="M44.4,14.6 Q46,15 46,16.6 L46,17.4 L44.4,17.4 Z"/>
+              <path fill="#D32F2F" d="M3,15.2 L4.5,15.2 L4.5,17.6 L3,17.6 Z"/>
+              <circle cx="12.5" cy="22.5" r="4.8" fill="#212121"/>
+              <circle cx="12.5" cy="22.5" r="2.1" fill="#CFD8DC"/>
+              <circle cx="36.5" cy="22.5" r="4.8" fill="#212121"/>
+              <circle cx="36.5" cy="22.5" r="2.1" fill="#CFD8DC"/>
+            </g>
+          </svg>
+        </div>
+        <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
+      </div>
+      <p id="infoText" class="info">Tippe auf „Dienstbeginn“, sobald deine Schicht startet.</p>
+
+      <button id="shiftButton" class="shift-button" type="button">Dienstbeginn</button>
+
+      <div class="card">
+        <h2>Pannen heute</h2>
+        <div class="counter">
+          <button id="pannenMinus" class="round-button" type="button" aria-label="Eine Panne weniger" disabled>−</button>
+          <span id="pannenCount" class="counter-value" aria-live="polite">0</span>
+          <button id="pannenPlus" class="round-button" type="button" aria-label="Eine Panne mehr" disabled>+</button>
+        </div>
+        <p id="pannenHint" class="small center">Zählt ab dem nächsten Dienstbeginn wieder von 0.</p>
+      </div>
+
+      <div id="accountCard" class="card" hidden>
+        <h2>Sicherung und Hinweise</h2>
+        <p id="accountCardText" class="small">Nicht angemeldet: Deine Schichten liegen nur in diesem Browser. Mit der Anmeldung werden sie in deinem Konto gesichert, und Hinweise kommen auch an, wenn die App geschlossen ist.</p>
+        <button id="accountCardButton" class="button tonal" type="button">Mit Google anmelden</button>
+      </div>
+
+      <div id="installCard" class="card" hidden>
+        <h2>Als App aufs iPhone</h2>
+        <p class="small">Tippe unten in Safari auf „Teilen“ und dann auf „Zum Home-Bildschirm“. Erst als App vom Home-Bildschirm kann der Dienstzeit Tracker Benachrichtigungen schicken.</p>
+        <button id="installDismiss" class="text-button" type="button">Verstanden</button>
+      </div>
+
+      <div class="card">
+        <h2>Freunde im Dienst</h2>
+        <label id="visibleRow" class="switch-row" hidden>
+          <span>Für Freunde sichtbar</span>
+          <input id="visibleSwitch" class="switch" type="checkbox" role="switch">
+        </label>
+        <p id="friendsSummary" class="small">Sieh, welche Freunde gerade im Dienst sind – und zeig ihnen, wenn du es bist.</p>
+        <button id="friendsButton" class="button tonal" type="button">Einrichten</button>
+      </div>
+
+      <button id="historyButton" class="button outline big" type="button">Historie</button>
+      <button id="accountButton" class="button text" type="button">Konto und Sicherung</button>
+      <p id="versionText" class="small center muted"></p>
+    </section>
+
+    <!-- ================================================================ Historie -->
+    <section id="view-history" class="view" hidden>
+      <p id="historyBackup" class="small muted"></p>
+      <p id="historyEmpty" class="empty" hidden>Noch keine Schichten gespeichert.</p>
+      <ul id="historyList" class="list"></ul>
+    </section>
+
+    <!-- ================================================================ Freunde -->
+    <section id="view-friends" class="view" hidden>
+      <div id="friendsOffline" class="hint" hidden>Keine Verbindung – die Anzeige ist vielleicht nicht aktuell.</div>
+
+      <!-- vor der Anmeldung -->
+      <div id="friendsIntro" hidden>
+        <h2>Sieh, wer gerade im Dienst ist</h2>
+        <p>Verbinde dich über einen Freundescode mit Kolleginnen und Kollegen. Bestätigte Freunde sehen gegenseitig, wer gerade im Dienst ist – auf Wunsch mit Benachrichtigung. Die Funktion ist freiwillig.</p>
+        <button id="friendsLogin" class="button filled big" type="button">Mit Google anmelden</button>
+        <p class="small">Die Anmeldung öffnet Googles Anmeldeseite; danach geht es von selbst zurück in die App. Abgefragt wird nur eine anonyme Kennnummer deines Google-Kontos – keine E-Mail-Adresse, kein Name, kein Profilbild.</p>
+      </div>
+
+      <div id="friendsLoading" class="empty" hidden>Daten werden geladen …</div>
+
+      <!-- Einrichtung -->
+      <form id="friendsSetup" hidden autocomplete="off">
+        <h2>Fast fertig</h2>
+        <p>Wähle einen Namen, unter dem dich deine Freunde sehen. Du kannst ihn später jederzeit ändern.</p>
+        <label class="field">
+          <span>Anzeigename</span>
+          <input id="setupName" type="text" maxlength="30" autocapitalize="words" enterkeyhint="done">
+        </label>
+        <p id="setupNameError" class="error" hidden>Bitte gib einen Namen ein (höchstens 30 Zeichen).</p>
+        <label class="switch-row">
+          <span>Für Freunde sichtbar</span>
+          <input id="setupVisible" class="switch" type="checkbox" role="switch" checked>
+        </label>
+        <p class="small">Ist der Schalter an, sehen bestätigte Freunde, wenn du im Dienst bist. Du kannst ihn jederzeit umlegen – auch mitten im Dienst.</p>
+        <h3>Benachrichtigungen</h3>
+        <p>Melden, wenn ein Freund in den Dienst geht:</p>
+        <label class="choice"><input type="radio" name="setupNotify" value="always" checked><span>Immer</span></label>
+        <label class="choice"><input type="radio" name="setupNotify" value="onDuty"><span>Nur wenn ich selbst im Dienst bin</span></label>
+        <label class="choice"><input type="radio" name="setupNotify" value="off"><span>Aus</span></label>
+        <button id="setupDone" class="button filled big" type="submit">Fertig</button>
+      </form>
+
+      <!-- eingerichtet -->
+      <div id="friendsMain" hidden>
+        <div class="card">
+          <p class="small muted">Dein Freundescode</p>
+          <p id="ownCode" class="code">––– –––</p>
+          <p class="small">Gib diesen Code an Freunde weiter. Nur wer ihn kennt, kann dir eine Anfrage schicken.</p>
+          <div class="row">
+            <button id="shareCode" class="button tonal" type="button">Code teilen</button>
+            <button id="copyCode" class="button text" type="button">Kopieren</button>
+          </div>
+          <div class="row between">
+            <span id="ownName"></span>
+            <button id="editName" class="text-button" type="button">Ändern</button>
+          </div>
+          <p id="ownStatus" class="small"></p>
+        </div>
+
+        <div id="incomingBlock" hidden>
+          <h2>Anfragen an dich</h2>
+          <ul id="incomingList" class="list"></ul>
+        </div>
+
+        <h2>Deine Freunde</h2>
+        <p id="friendsEmpty" class="small" hidden>Noch keine Freunde. Gib deinen Code weiter oder trage unten den Code eines Freundes ein.</p>
+        <ul id="friendsList" class="list"></ul>
+
+        <form id="addForm" class="card" autocomplete="off">
+          <h2>Freund hinzufügen</h2>
+          <p class="small">Trage den sechsstelligen Code deines Freundes ein. Erst wenn er die Anfrage bestätigt, seht ihr euch gegenseitig.</p>
+          <label class="field">
+            <span>Freundescode</span>
+            <input id="addCode" type="text" inputmode="numeric" maxlength="9" enterkeyhint="send">
+          </label>
+          <p id="addError" class="error" hidden></p>
+          <button id="addButton" class="button filled" type="submit">Anfrage senden</button>
+          <ul id="outgoingList" class="list plain"></ul>
+        </form>
+
+        <div class="card">
+          <h2>Benachrichtigungen</h2>
+          <p>Melden, wenn ein Freund in den Dienst geht:</p>
+          <label class="choice"><input type="radio" name="notify" value="always"><span>Immer</span></label>
+          <label class="choice"><input type="radio" name="notify" value="onDuty"><span>Nur wenn ich selbst im Dienst bin</span></label>
+          <label class="choice"><input type="radio" name="notify" value="off"><span>Aus</span></label>
+          <p id="friendsPushHint" class="small" hidden></p>
+          <button id="friendsPushButton" class="button tonal" type="button" hidden>Benachrichtigungen einschalten</button>
+        </div>
+
+        <button id="friendsAccount" class="button text" type="button">Datenschutz und Konto</button>
+      </div>
+    </section>
+
+    <!-- ================================================================ Konto -->
+    <section id="view-account" class="view" hidden>
+      <div class="card">
+        <h2>Anmeldung</h2>
+        <p id="accountState"></p>
+        <button id="accountLogin" class="button filled big" type="button" hidden>Mit Google anmelden</button>
+        <p id="accountLoginNote" class="small" hidden>Die Anmeldung öffnet Googles Anmeldeseite; danach geht es von selbst zurück in die App. Abgefragt wird nur eine anonyme Kennnummer deines Google-Kontos – keine E-Mail-Adresse, kein Name, kein Profilbild.</p>
+      </div>
+
+      <div class="card">
+        <h2>Sicherung der Historie</h2>
+        <p id="backupState"></p>
+        <p class="small">Jede abgeschlossene Schicht (Beginn, Ende, Pannen) wird zusätzlich in deinem Konto gesichert. Meldest du dich auf einem neuen Gerät an – in dieser Web-App oder in der Android-App –, kommt die Historie von selbst zurück.</p>
+      </div>
+
+      <div class="card">
+        <h2>Benachrichtigungen auf diesem Gerät</h2>
+        <p id="pushState"></p>
+        <button id="pushButton" class="button tonal" type="button" hidden>Benachrichtigungen einschalten</button>
+        <p class="small">Halbzeit, letzte Stunde und das automatische Dienstende nach 10 Stunden – auch wenn die App geschlossen ist. Dafür muss dieses Gerät online sein.</p>
+      </div>
+
+      <div class="card">
+        <h2>Datenschutz</h2>
+        <p class="small">Ohne Anmeldung bleibt alles in diesem Browser. Mit Anmeldung wird gespeichert, was die Funktionen brauchen:</p>
+        <ul class="small bullets">
+          <li>eine anonyme Kennnummer deines Google-Kontos – keine E-Mail-Adresse, kein Name, kein Profilbild</li>
+          <li>dein laufender Dienst (Beginn, Pannen-Zähler) und die Sicherung deiner abgeschlossenen Schichten – nur für dich selbst lesbar</li>
+          <li>für Benachrichtigungen eine Geräte-Kennung dieses Browsers</li>
+          <li>falls du „Freunde im Dienst“ einrichtest: dein Freundescode, dein Anzeigename, deine Freundschaften und offenen Anfragen sowie dein Status „im Dienst“ mit Dienstbeginn – nur solange du im Dienst und für Freunde sichtbar bist</li>
+        </ul>
+        <p class="small">Namen und Status sehen ausschließlich bestätigte Freunde; deine Historie sieht niemand außer dir. Die Daten liegen in einer Datenbank des App-Herausgebers bei Google Firebase (Standort EU, Belgien); Anmeldung und Zustellung der Benachrichtigungen laufen über Google-Dienste. Mit „Konto löschen“ wird alles wieder entfernt.</p>
+      </div>
+
+      <div id="accountActions" hidden>
+        <button id="signOutButton" class="button outline" type="button">Abmelden</button>
+        <button id="deleteButton" class="button text danger" type="button">Konto löschen</button>
+      </div>
+    </section>
+
+    <!-- ================================================================ Hilfe -->
+    <section id="view-help" class="view" hidden>
+      <div class="card">
+        <h2>So funktioniert es</h2>
+        <p class="small">Tippe bei Schichtbeginn auf „Dienstbeginn“ und am Ende auf „Dienstende“. 100 % entsprechen 8 Stunden (die Pause ist darin schon enthalten); danach zählt die Anzeige als Überstunden weiter. Nach 10 Stunden wird der Dienst automatisch beendet. Jede abgeschlossene Schicht steht in der Historie.</p>
+      </div>
+      <div class="card">
+        <h2>Internet nötig</h2>
+        <p class="small">Die Zeit läuft auch ohne Netz weiter, und Eingaben gehen nicht verloren: Sie werden mit der Uhrzeit der Eingabe auf diesem Gerät gespeichert und übertragen, sobald wieder eine Verbindung besteht. Solange wartet oben der Hinweis „Wird synchronisiert, sobald Verbindung besteht“.</p>
+        <p class="small">Für die Sicherung, den Status für Freunde und Benachrichtigungen bei geschlossener App braucht die Web-App aber eine Internetverbindung – anders als die Android-App arbeitet sie ohne Netz nicht zuverlässig.</p>
+      </div>
+      <div class="card">
+        <h2>iPhone: als App installieren</h2>
+        <p class="small">Öffne diese Seite in Safari, tippe auf „Teilen“ und dann auf „Zum Home-Bildschirm“. Starte den Dienstzeit Tracker danach vom Home-Bildschirm. Nur so kann das iPhone Benachrichtigungen zustellen (ab iOS 16.4).</p>
+        <p class="small">Öffne die App ab und zu: Ein iPhone kann die gespeicherten Daten einer Web-App löschen, die lange nicht benutzt wurde. Mit Anmeldung ist das kein Verlust – die Historie kommt aus der Sicherung zurück.</p>
+      </div>
+      <div class="card">
+        <h2>Benachrichtigungen kommen nicht?</h2>
+        <p class="small">Prüfe unter „Konto und Sicherung“, ob Benachrichtigungen auf diesem Gerät eingeschaltet sind, und in den Einstellungen des Geräts, ob sie für diese App erlaubt sind. Im Modus „Nicht stören“ bzw. „Fokus“ kommen Hinweise stumm oder gar nicht an.</p>
+      </div>
+      <div class="card">
+        <h2>Freunde im Dienst</h2>
+        <p class="small">Unter „Freunde“ kannst du dich freiwillig über einen Freundescode mit anderen verbinden. Bestätigte Freunde sehen gegenseitig, wer gerade im Dienst ist – egal ob sie die Web-App oder die Android-App benutzen. Mit dem Schalter „Für Freunde sichtbar“ bestimmst du jederzeit selbst, ob dein Dienst angezeigt wird.</p>
+      </div>
+      <p id="helpVersion" class="small center muted"></p>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" hidden>
+    <span id="toastText"></span>
+    <button id="toastAction" class="text-button" type="button" hidden></button>
+  </div>
+
+  <dialog id="dialog" class="dialog">
+    <form method="dialog">
+      <h2 id="dialogTitle"></h2>
+      <p id="dialogText"></p>
+      <label id="dialogField" class="field" hidden>
+        <span id="dialogLabel"></span>
+        <input id="dialogInput" type="text" maxlength="30">
+      </label>
+      <p id="dialogError" class="error" hidden></p>
+      <div class="dialog-actions">
+        <button id="dialogCancel" class="text-button" type="button" value="cancel">Abbrechen</button>
+        <button id="dialogOk" class="text-button strong" type="submit" value="ok">OK</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

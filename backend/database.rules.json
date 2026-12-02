@@ -114,8 +114,49 @@
           ".write": "auth != null && $uid !== $fid && ((newData.val() === true && !data.exists() && newData.parent().parent().child($fid).child($uid).val() === true && ((auth.uid === $uid && root.child('requests').child(root.child('users').child(auth.uid).child('code').val()).child($fid).exists()) || (auth.uid === $fid && root.child('requests').child(root.child('users').child(auth.uid).child('code').val()).child($uid).exists()))) || (!newData.exists() && (auth.uid === $uid || auth.uid === $fid) && !newData.parent().parent().child($fid).child($uid).exists()))"
         }
       }
+    },
+
+    /*
+     * Laufender Dienst eines Nutzers der Web-App (die Android-App fuehrt ihn nur auf dem Handy).
+     * Der Eintrag existiert nur, solange der Dienst laeuft. Lesen und Schreiben: nur der Nutzer
+     * selbst - Freunde sehen weiterhin nur /status. Alle Zeiten stammen von der Uhr des Geraets
+     * im Moment des Ereignisses (Dienstbeginn bzw. letzte Aenderung), nicht vom Server.
+     */
+    "shift": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['start', 'pannen', 'updatedAt'])",
+        "start": { ".validate": "newData.isNumber() && newData.val() <= now + 900000 && newData.val() > now - 36900000" },
+        "pannen": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999 && newData.val() % 1 === 0" },
+        "updatedAt": { ".validate": "newData.isNumber() && newData.val() >= newData.parent().child('start').val() && newData.val() <= now + 900000" },
+        "$other": { ".validate": false }
+      }
+    },
+
+    /*
+     * Sicherung der abgeschlossenen Schichten (Android-App und Web-App). Schluessel = Dienstbeginn
+     * (Millisekunden seit 1970, 13 Ziffern). Lesen und Schreiben: ausschliesslich der Nutzer selbst,
+     * ohne Ausnahme - auch bestaetigte Freunde sehen davon nichts.
+     */
+    "history": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        "$start": {
+          ".validate": "$start.matches(/^[0-9]{13}$/) && newData.hasChildren(['start', 'end', 'pannen'])",
+          "start": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() % 1 === 0" },
+          "end": { ".validate": "newData.isNumber() && newData.val() >= newData.parent().child('start').val() && newData.val() <= newData.parent().child('start').val() + 36000000 && newData.val() <= now + 900000" },
+          "pannen": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999 && newData.val() % 1 === 0" },
+          "auto": { ".validate": "newData.isBoolean()" },
+          "$other": { ".validate": false }
+        }
+      }
     }
 
-    /* /pushState (Merkliste des Push-Dienstes) hat bewusst keine Regel: fuer Apps gesperrt. */
+    /*
+     * /pushState und /shiftPush (Merklisten des Push-Dienstes) haben bewusst keine Regel:
+     * fuer Apps gesperrt.
+     */
   }
 }

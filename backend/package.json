@@ -4,7 +4,7 @@
   "description": "Firebase-Backend der Funktion 'Freunde im Dienst': Sicherheitsregeln, Tests und Werkzeuge",
   "scripts": {
     "test": "firebase emulators:exec --only database --project demo-dienstzeit \"node --test --test-reporter=spec test/rules.test.js test/relay.test.js\"",
-    "deploy:rules": "firebase deploy --only database"
+    "deploy:rules": "firebase deploy --only database --project dienstzeit-tracker"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",

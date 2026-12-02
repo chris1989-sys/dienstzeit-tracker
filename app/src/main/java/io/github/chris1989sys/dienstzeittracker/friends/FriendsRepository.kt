@@ -269,8 +269,9 @@ class FriendsRepository {
 
     /**
      * Entfernt alles, was dem Nutzer in der Datenbank gehört: Status, Name, Einstellungen samt
-     * Geräte-Einträgen, Freundescode, alle Freundschaften (auf beiden Seiten) sowie offene Anfragen
-     * in beide Richtungen. Das Anmeldekonto selbst löscht der Aufrufer danach.
+     * Geräte-Einträgen, Freundescode, alle Freundschaften (auf beiden Seiten), offene Anfragen
+     * in beide Richtungen, die Sicherung der Schichten und einen laufenden Dienst der Web-App.
+     * Das Anmeldekonto selbst löscht der Aufrufer danach.
      */
     suspend fun deleteAccountData(uid: String) {
         val user = read(root.child("users").child(uid))
@@ -281,6 +282,8 @@ class FriendsRepository {
             "status/$uid" to null,
             "profiles/$uid" to null,
             "users/$uid" to null,
+            "history/$uid" to null,
+            "shift/$uid" to null,
         )
         if (code != null) {
             changes["codes/$code"] = null

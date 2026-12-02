@@ -10,7 +10,9 @@ import io.github.chris1989sys.dienstzeittracker.data.AppDatabase
 class App : Application() {
 
     val database: AppDatabase by lazy {
-        Room.databaseBuilder(this, AppDatabase::class.java, "dienstzeit.db").build()
+        Room.databaseBuilder(this, AppDatabase::class.java, "dienstzeit.db")
+            .addMigrations(AppDatabase.MIGRATION_1_2)
+            .build()
     }
 
     val repository: ShiftRepository by lazy { ShiftRepository(this, database.shiftDao()) }

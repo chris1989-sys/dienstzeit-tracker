@@ -5,9 +5,14 @@ Dienstende, ein Fortschrittsbalken über die 8-Stunden-Schicht, ein Zähler „P
 eine Historie aller Schichten. Zeiten, Pannen und Historie bleiben lokal auf dem Handy – dafür
 braucht es kein Konto und keinen Server.
 
-Wer möchte, kann zusätzlich die Funktion **„Freunde im Dienst“** einschalten und sehen, welche
-Kolleginnen und Kollegen gerade im Dienst sind. Nur dafür gibt es eine Anmeldung und eine
-kleine Datenbank im Netz – siehe [Freunde im Dienst](#freunde-im-dienst).
+Wer möchte, kann sich zusätzlich mit Google anmelden. Dann gibt es **„Freunde im Dienst“** –
+sehen, welche Kolleginnen und Kollegen gerade im Dienst sind – und die **Sicherung der
+Historie im Konto**, zum Beispiel für ein neues Handy. Nur dafür gibt es eine Anmeldung und
+eine kleine Datenbank im Netz – siehe [Freunde im Dienst](#freunde-im-dienst) und
+[Sicherung der Historie](#sicherung-der-historie).
+
+Für das iPhone gibt es denselben Tracker als **Web-App**: <https://dienstzeit-tracker.web.app>
+– siehe [Web-App](#web-app).
 
 Privates Hilfswerkzeug, kein offizielles Angebot eines Arbeitgebers oder Verbands.
 
@@ -39,7 +44,8 @@ Spätere Versionen findet die App selbst („Update verfügbar“) und installie
   nicht geöffnet werden.
 - **Hilfe-Seite** mit direkten Sprüngen in die Benachrichtigungs- und Akku-Einstellungen.
 - **Update-Check** über die GitHub-Releases dieses Projekts.
-- **Freunde im Dienst** (freiwillig, derzeit nur Android): siehe nächster Abschnitt.
+- **Freunde im Dienst** und **Sicherung der Historie im Konto** (beides freiwillig, nach
+  Anmeldung): siehe die nächsten Abschnitte.
 
 ## Freunde im Dienst
 
@@ -64,18 +70,43 @@ Verbindung zu der Datenbank auf.
 
 Gespeichert werden ausschließlich: Freundescode (verknüpft mit der Kennnummer des
 Google-Kontos), Anzeigename, Freundschaften und offene Anfragen, der Status „im Dienst“ mit
-Dienstbeginn (nur solange er gilt) sowie für Benachrichtigungen eine Geräte-Kennung und die
-gewählte Einstellung. Die Historie mit Zeiten und Pannen verlässt das Handy nicht.
+Dienstbeginn (nur solange er gilt), für Benachrichtigungen eine Geräte-Kennung und die
+gewählte Einstellung – sowie die Sicherung der eigenen Schichten (nächster Abschnitt).
 
-**Nur Android:** Die Funktion und ihre Benachrichtigungen gibt es derzeit nur in dieser
-Android-App, nicht auf dem iPhone. Das Backend ist aber so gebaut, dass später eine iOS- oder
-Web-App dieselben Daten benutzen kann – Datenmodell und Zugriffsregeln stehen in
+Die Funktion gibt es in der Android-App und in der [Web-App](#web-app) – mit denselben
+Freunden. Datenmodell und Zugriffsregeln stehen in
 [`docs/FREUNDE-BACKEND.md`](docs/FREUNDE-BACKEND.md).
 
 Technik dahinter: Google Firebase (Anmeldung, Realtime Database in der EU, Cloud Messaging) im
 kostenlosen Tarif. Die Zugriffsregeln erlauben jedem nur das Schreiben eigener Daten und das
 Lesen des Status bestätigter Freunde; einen Zugriff, der alle Nutzer oder alle Status auf
 einmal liefert, gibt es nicht.
+
+## Sicherung der Historie
+
+Wer angemeldet ist, bekommt jede abgeschlossene Schicht (Beginn, Ende, Pannen) zusätzlich in
+seinem Konto gesichert.
+
+- **Neues Handy oder Neuinstallation:** anmelden – die Historie kommt von selbst zurück.
+- **Ohne Internet** wird die Sicherung nachgeholt, sobald wieder Verbindung besteht, auch wenn
+  die App inzwischen geschlossen wurde. Solange steht auf der Startseite „Wird synchronisiert,
+  sobald Verbindung besteht“. Gesichert wird immer die Uhrzeit vom Moment der Eingabe.
+- **Nur für dich:** Die Sicherung kann ausschließlich der Nutzer selbst lesen und schreiben –
+  auch bestätigte Freunde sehen davon nichts.
+- **Abmelden** lässt die Sicherung im Konto, **Konto löschen** entfernt auch sie. Die Historie
+  auf dem Handy bleibt in beiden Fällen erhalten.
+
+## Web-App
+
+<https://dienstzeit-tracker.web.app> – der Tracker für das iPhone und jeden Browser, mit
+Prozentanzeige, Pannen-Zähler, Historie, „Freunde im Dienst“ und derselben Sicherung. Auf dem
+iPhone in Safari öffnen und über das Teilen-Symbol **zum Home-Bildschirm** hinzufügen; erst dann
+sind auch Benachrichtigungen möglich (ab iOS 16.4).
+
+**Einschränkung:** Die Web-App braucht für den Abgleich des Status und für Benachrichtigungen
+eine Internetverbindung. Eingaben ohne Netz merkt sie sich und liefert sie nach, sobald sie
+wieder geöffnet wird – anders als die Android-App funktioniert sie aber nicht zuverlässig
+offline. Aufbau, Anmeldung und Grenzen: [`docs/WEB-APP.md`](docs/WEB-APP.md).
 
 ## Berechtigungen
 
@@ -85,15 +116,15 @@ einmal liefert, gibt es nicht.
 | Akku-Optimierung ignorieren | Damit Android die laufende Schicht nicht anhält |
 | Exakte Wecker | Pünktliche Hinweise und automatisches Dienstende |
 | Start nach Neustart | Laufende Schicht nach dem Hochfahren fortsetzen |
-| Internet | Update-Suche und Download neuer Versionen; nach freiwilliger Anmeldung „Freunde im Dienst“ |
+| Internet | Update-Suche und Download neuer Versionen; nach freiwilliger Anmeldung „Freunde im Dienst“ und die Sicherung der Historie |
 | Apps installieren | Heruntergeladenes Update an den Android-Installationsdialog übergeben |
-| Netzwerkstatus, Wachbleiben, Push-Nachrichten empfangen | Kommen mit „Freunde im Dienst“ dazu: Status nachtragen, sobald wieder Netz da ist, und Benachrichtigungen empfangen. Android fragt dafür nicht eigens nach. |
+| Netzwerkstatus, Wachbleiben, Push-Nachrichten empfangen | Kommen mit der Anmeldung dazu: Status und Sicherung nachtragen, sobald wieder Netz da ist, und Benachrichtigungen empfangen. Android fragt dafür nicht eigens nach. |
 
 ## Technik
 
 Kotlin, natives Android (minSdk 26, targetSdk 36), Material-Komponenten, Room (SQLite),
-Coroutines. Kein Tracking, keine Werbung. Dienste Dritter nur für die freiwillige Funktion
-„Freunde im Dienst“ (Google Firebase) – ohne Anmeldung wird nichts davon angesprochen.
+Coroutines. Kein Tracking, keine Werbung. Dienste Dritter nur für die freiwilligen Funktionen
+nach der Anmeldung (Google Firebase) – ohne Anmeldung wird nichts davon angesprochen.
 
 ```
 app/src/main/java/.../core      Schicht-Regeln, Datenzugriff, Wecker, Benachrichtigungen
@@ -103,12 +134,16 @@ app/src/main/java/.../receiver  Neustart- und Wecker-Empfänger
 app/src/main/java/.../ui        Startseite, Historie, Hilfe, Freunde, Balken mit Auto
 app/src/main/java/.../update    Update-Check über GitHub
 app/src/main/java/.../friends   Freunde im Dienst: Anmeldung, Datenbank-Zugriff, Abgleich, Push
+app/src/main/java/.../backup    Sicherung der Historie im Konto
+web/                            Web-App (JavaScript, esbuild, Firebase Hosting)
 backend/                        Zugriffsregeln der Datenbank samt Tests, Push-Dienst
 docs/FREUNDE-BACKEND.md         Datenmodell, Regeln und Abläufe (plattformunabhängig)
+docs/WEB-APP.md                 Aufbau, Anmeldung und Grenzen der Web-App
 ```
 
-`app/google-services.json` enthält nur die öffentlichen Angaben, mit denen sich eine App beim
-Firebase-Projekt meldet. Verwaltungs-Zugangsdaten liegen nicht im Repository.
+`app/google-services.json` und `web/src/config.js` enthalten nur die öffentlichen Angaben, mit
+denen sich eine App beim Firebase-Projekt meldet. Verwaltungs-Zugangsdaten liegen nicht im
+Repository.
 
 ## Selbst bauen
 

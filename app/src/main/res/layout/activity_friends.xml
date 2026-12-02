@@ -83,11 +83,11 @@
 
                         <TextView
                             style="@style/HelpTitle"
-                            android:text="@string/friends_android_only_title" />
+                            android:text="@string/friends_iphone_title" />
 
                         <TextView
                             style="@style/HelpText"
-                            android:text="@string/friends_android_only_text" />
+                            android:text="@string/friends_iphone_text" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
@@ -246,7 +246,7 @@
 
                         <TextView
                             style="@style/FriendsSmallText"
-                            android:text="@string/friends_notify_android_only" />
+                            android:text="@string/friends_notify_iphone" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/setupDone"
@@ -498,7 +498,7 @@
 
                         <TextView
                             style="@style/FriendsSmallText"
-                            android:text="@string/friends_notify_android_only" />
+                            android:text="@string/friends_notify_iphone" />
 
                         <TextView
                             android:id="@+id/notifyBlockedText"

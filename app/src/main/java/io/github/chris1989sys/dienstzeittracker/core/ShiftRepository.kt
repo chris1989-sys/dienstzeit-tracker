@@ -1,6 +1,7 @@
 package io.github.chris1989sys.dienstzeittracker.core
 
 import android.content.Context
+import io.github.chris1989sys.dienstzeittracker.backup.BackupSync
 import io.github.chris1989sys.dienstzeittracker.data.Shift
 import io.github.chris1989sys.dienstzeittracker.data.ShiftDao
 import io.github.chris1989sys.dienstzeittracker.friends.PresenceSync
@@ -52,6 +53,9 @@ class ShiftRepository(context: Context, private val dao: ShiftDao) {
         Alarms.schedule(app, shift.startMillis)
         ShiftService.start(app)
         PresenceSync.request(app) // Freunde im Dienst: Status wieder setzen
+        // Sicherung: Der Eintrag dieser Schicht soll wieder aus dem Konto (sie läuft ja noch).
+        BackupSync.noteUndone(app, shift.startMillis)
+        BackupSync.request(app)
         true
     }
 
@@ -91,6 +95,7 @@ class ShiftRepository(context: Context, private val dao: ShiftDao) {
         Alarms.cancel(app)
         Notifications.cancelMilestones(app)
         PresenceSync.request(app) // Freunde im Dienst: Status entfernen (auch beim automatischen Ende)
+        BackupSync.request(app) // Sicherung: abgeschlossene Schicht ins Konto (nur wenn angemeldet)
         // Der Hintergrund-Dienst beobachtet die Datenbank und beendet sich selbst.
         return dao.getById(shift.id)
     }

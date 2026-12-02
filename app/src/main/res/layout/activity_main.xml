@@ -27,6 +27,25 @@
             android:paddingTop="4dp"
             android:paddingBottom="20dp">
 
+            <!-- Hinweis: Etwas wartet noch auf die Übertragung ins Konto (nur wenn angemeldet) -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/syncHint"
+                style="@style/Widget.Material3.CardView.Filled"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_horizontal"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="10dp"
+                    android:text="@string/sync_hint"
+                    android:textAppearance="?attr/textAppearanceBodyMedium" />
+            </com.google.android.material.card.MaterialCardView>
+
             <!-- Update-Banner (nur sichtbar, wenn es eine neuere Version gibt) -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/updateCard"

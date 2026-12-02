@@ -13,17 +13,25 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import io.github.chris1989sys.dienstzeittracker.App
 import io.github.chris1989sys.dienstzeittracker.R
+import io.github.chris1989sys.dienstzeittracker.backup.BackupMath
+import io.github.chris1989sys.dienstzeittracker.backup.BackupSync
 import io.github.chris1989sys.dienstzeittracker.core.ShiftMath
 import io.github.chris1989sys.dienstzeittracker.data.Shift
 import io.github.chris1989sys.dienstzeittracker.databinding.ActivityHistoryBinding
 import io.github.chris1989sys.dienstzeittracker.databinding.ItemShiftBinding
+import io.github.chris1989sys.dienstzeittracker.friends.Cloud
 import io.github.chris1989sys.dienstzeittracker.shiftRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
-/** Liste aller gespeicherten Schichten, neueste zuerst. */
+/** Liste aller gespeicherten Schichten, neueste zuerst – darüber, ob sie im Konto gesichert sind. */
 class HistoryActivity : AppCompatActivity() {
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -36,14 +44,44 @@ class HistoryActivity : AppCompatActivity() {
         binding.list.layoutManager = LinearLayoutManager(this)
         binding.list.adapter = adapter
 
+        var count = 0
+        var unsaved = NOT_SIGNED_IN
+        fun renderBackup() {
+            binding.backupText.isVisible = count > 0
+            binding.backupText.text = when {
+                unsaved == NOT_SIGNED_IN -> getString(R.string.history_backup_off)
+                unsaved == 0 -> getString(R.string.history_backup_done)
+                else -> resources.getQuantityString(R.plurals.history_backup_pending, unsaved, unsaved)
+            }
+        }
+
+        val dao = (application as App).database.shiftDao()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                shiftRepository.history.collect { shifts ->
-                    adapter.submitList(shifts)
-                    binding.emptyText.isVisible = shifts.isEmpty()
+                // Beim Öffnen nachholen, was noch auf die Sicherung wartet (nur wenn angemeldet).
+                BackupSync.request(applicationContext)
+                launch {
+                    shiftRepository.history.collect { shifts ->
+                        adapter.submitList(shifts)
+                        binding.emptyText.isVisible = shifts.isEmpty()
+                        count = shifts.size
+                        renderBackup()
+                    }
+                }
+                launch {
+                    Cloud.authState().flatMapLatest { uid ->
+                        if (uid == null) flowOf(NOT_SIGNED_IN) else dao.observeUnsaved(uid, BackupMath.rejectedMark(uid))
+                    }.collect {
+                        unsaved = it
+                        renderBackup()
+                    }
                 }
             }
         }
+    }
+
+    private companion object {
+        const val NOT_SIGNED_IN = -1
     }
 
     private class ShiftAdapter : ListAdapter<Shift, ShiftAdapter.Holder>(Diff) {

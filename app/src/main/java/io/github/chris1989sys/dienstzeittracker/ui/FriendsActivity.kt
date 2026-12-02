@@ -28,6 +28,7 @@ import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.installations.FirebaseInstallations
 import com.google.firebase.messaging.FirebaseMessaging
 import io.github.chris1989sys.dienstzeittracker.R
+import io.github.chris1989sys.dienstzeittracker.backup.BackupSync
 import io.github.chris1989sys.dienstzeittracker.core.Notifications
 import io.github.chris1989sys.dienstzeittracker.databinding.ActivityFriendsBinding
 import io.github.chris1989sys.dienstzeittracker.databinding.DialogNameBinding
@@ -177,7 +178,11 @@ class FriendsActivity : AppCompatActivity() {
                         loadFailed = false
                         clearLists()
                         render()
-                        if (current != null) watch(current)
+                        if (current != null) {
+                            // Sicherung: nach der Anmeldung die Schichten aus dem Konto holen.
+                            BackupSync.request(applicationContext)
+                            watch(current)
+                        }
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -650,6 +655,8 @@ class FriendsActivity : AppCompatActivity() {
                 unregisterPush(deleteInstallation = false)
                 prefs.clearAccount()
                 FriendNotifications.cancelAll(this@FriendsActivity)
+                // Die Sicherung bleibt im Konto; von diesem Handy wird nur nichts mehr übertragen.
+                BackupSync.signedOut(applicationContext)
                 Cloud.auth.signOut()
             } finally {
                 leaving = false
@@ -718,13 +725,18 @@ class FriendsActivity : AppCompatActivity() {
             var loginNeeded = false
             try {
                 PresenceSync.paused {
-                    // Ab hier gleicht nichts mehr ab – sonst entstünden nach dem Löschen neue Einträge.
-                    prefs.registered = false
-                    PresenceSync.cancel(applicationContext)
-                    friendsRepository.deleteAccountData(user.uid)
-                    unregisterPush(deleteInstallation = true)
-                    user.delete().await()
+                    BackupSync.paused {
+                        // Ab hier gleicht nichts mehr ab – sonst entstünden nach dem Löschen neue Einträge.
+                        prefs.registered = false
+                        PresenceSync.cancel(applicationContext)
+                        BackupSync.cancel(applicationContext)
+                        friendsRepository.deleteAccountData(user.uid)
+                        unregisterPush(deleteInstallation = true)
+                        user.delete().await()
+                    }
                 }
+                // Die Sicherung im Konto ist gelöscht: Auf dem Handy gilt nichts mehr als gesichert.
+                BackupSync.forget(applicationContext)
                 prefs.clearAccount()
                 FriendNotifications.cancelAll(this@FriendsActivity)
                 snack(getString(R.string.friends_delete_done))

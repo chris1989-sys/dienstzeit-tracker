@@ -1,0 +1,20 @@
+{
+  "name": "dienstzeit-tracker-web",
+  "private": true,
+  "type": "module",
+  "description": "Web-App (PWA) des Dienstzeit Trackers: Tracker, Freunde im Dienst, Cloud-Sicherung",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:dev": "node build.mjs --dev",
+    "test": "node --test --test-reporter=spec \"test/*.test.js\"",
+    "deploy": "node build.mjs && node ../backend/node_modules/firebase-tools/lib/bin/firebase.js deploy --only hosting --project dienstzeit-tracker"
+  },
+  "devDependencies": {
+    "@firebase/app": "0.16.7",
+    "@firebase/auth": "1.13.11",
+    "@firebase/database": "1.1.6",
+    "@firebase/installations": "0.6.24",
+    "@firebase/messaging": "0.13.3",
+    "esbuild": "^0.28.2"
+  }
+}

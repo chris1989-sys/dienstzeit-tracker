@@ -38,3 +38,7 @@ signing.properties
 *service-account*.json
 *-firebase-adminsdk-*.json
 .env
+
+# Web-App: gebaute Ausgaben (entstehen mit "npm run build" im Ordner web)
+web/dist/
+web/dist-dev/

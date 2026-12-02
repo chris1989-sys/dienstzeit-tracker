@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <!-- App-Symbol: dasselbe gelbe Auto wie in der Android-App (selbst gezeichnet, ohne Schrift/Marke). -->
+  <rect width="108" height="108" fill="#1F2A37"/>
+  <g transform="translate(21.6 33.1) scale(1.35) translate(0 3)">
+    <path d="M25,0.4 L25,-1.6 M21.2,1.6 L19.8,0.2 M28.8,1.6 L30.2,0.2" stroke="#FFB300" stroke-width="1" stroke-linecap="round" fill="none"/>
+    <path fill="#FF6D00" d="M22.8,5.2 L22.8,3.6 Q22.8,1.6 25,1.6 Q27.2,1.6 27.2,3.6 L27.2,5.2 Z"/>
+    <path fill="#90A4AE" d="M22,5 h6 v1.2 h-6 z"/>
+    <path fill="#FFCC00" d="M3,21 L3,15.5 Q3,13.5 5,13.2 L13,12 L17.5,6.8 Q18.2,6 19.4,6 L30.5,6 Q31.8,6 32.8,6.9 L38.5,12 L43.5,13.4 Q46,14 46,16.5 L46,21 Q46,22.5 44.5,22.5 L4.5,22.5 Q3,22.5 3,21 Z"/>
+    <path fill="#37474F" d="M15.4,12 L18.7,8.1 Q19.1,7.6 19.8,7.6 L24,7.6 L24,12 Z"/>
+    <path fill="#37474F" d="M25.8,7.6 L30.2,7.6 Q30.9,7.6 31.5,8.1 L35.9,12 L25.8,12 Z"/>
+    <path fill="#E6A800" d="M3,18.6 h43 v1.4 h-43 z"/>
+    <path fill="#FFF8E1" d="M44.4,14.6 Q46,15 46,16.6 L46,17.4 L44.4,17.4 Z"/>
+    <path fill="#D32F2F" d="M3,15.2 L4.5,15.2 L4.5,17.6 L3,17.6 Z"/>
+    <circle cx="12.5" cy="22.5" r="4.8" fill="#0D1117"/>
+    <circle cx="12.5" cy="22.5" r="2.1" fill="#CFD8DC"/>
+    <circle cx="36.5" cy="22.5" r="4.8" fill="#0D1117"/>
+    <circle cx="36.5" cy="22.5" r="2.1" fill="#CFD8DC"/>
+  </g>
+</svg>

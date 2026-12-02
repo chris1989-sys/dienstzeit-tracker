@@ -33,7 +33,8 @@ interface ShiftDao {
     @Query("UPDATE shifts SET endMillis = :endMillis, autoEnded = :autoEnded WHERE id = :id AND endMillis IS NULL")
     suspend fun finish(id: Long, endMillis: Long, autoEnded: Boolean)
 
-    @Query("UPDATE shifts SET endMillis = NULL, autoEnded = 0 WHERE id = :id")
+    /** Dienstende zurücknehmen – damit gilt die Schicht auch nicht mehr als gesichert. */
+    @Query("UPDATE shifts SET endMillis = NULL, autoEnded = 0, backupUid = NULL WHERE id = :id")
     suspend fun reopen(id: Long)
 
     @Query(
@@ -41,4 +42,37 @@ interface ShiftDao {
             "notifiedLastHour = MAX(notifiedLastHour, :lastHour) WHERE id = :id"
     )
     suspend fun markNotified(id: Long, half: Boolean, lastHour: Boolean)
+
+    // ------------------------------------------------------------ Sicherung im Konto
+
+    @Query("SELECT * FROM shifts ORDER BY startMillis")
+    suspend fun getAll(): List<Shift>
+
+    @Query("SELECT * FROM shifts WHERE endMillis IS NOT NULL ORDER BY startMillis")
+    suspend fun getFinished(): List<Shift>
+
+    /** Anzahl abgeschlossener Schichten, die noch nicht im Konto [uid] gesichert sind. */
+    @Query(
+        "SELECT COUNT(*) FROM shifts WHERE endMillis IS NOT NULL " +
+            "AND (backupUid IS NULL OR (backupUid != :uid AND backupUid != :rejected))"
+    )
+    fun observeUnsaved(uid: String, rejected: String): Flow<Int>
+
+    /** Sicherung vermerken – nur wenn die Schicht noch so dasteht, wie sie hochgeladen wurde. */
+    @Query("UPDATE shifts SET backupUid = :mark WHERE id = :id AND endMillis = :endMillis AND pannen = :pannen")
+    suspend fun markBackedUp(id: Long, endMillis: Long, pannen: Int, mark: String)
+
+    @Query("UPDATE shifts SET backupUid = NULL WHERE id = :id")
+    suspend fun clearBackupMark(id: Long)
+
+    @Query("UPDATE shifts SET backupUid = NULL")
+    suspend fun clearAllBackupMarks()
+
+    /** Vom Server abgelehnte Einträge bekommen eine neue Chance. */
+    @Query("UPDATE shifts SET backupUid = NULL WHERE backupUid LIKE 'x:%'")
+    suspend fun clearRejectedMarks()
+
+    /** Stand aus dem Konto übernehmen (nur für abgeschlossene Schichten). */
+    @Query("UPDATE shifts SET endMillis = :endMillis, pannen = :pannen, autoEnded = :autoEnded WHERE id = :id AND endMillis IS NOT NULL")
+    suspend fun replaceFinished(id: Long, endMillis: Long, pannen: Int, autoEnded: Boolean)
 }

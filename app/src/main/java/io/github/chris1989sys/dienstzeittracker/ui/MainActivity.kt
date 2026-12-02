@@ -20,6 +20,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import io.github.chris1989sys.dienstzeittracker.BuildConfig
 import io.github.chris1989sys.dienstzeittracker.R
+import io.github.chris1989sys.dienstzeittracker.backup.BackupSync
 import io.github.chris1989sys.dienstzeittracker.core.Alarms
 import io.github.chris1989sys.dienstzeittracker.core.Notifications
 import io.github.chris1989sys.dienstzeittracker.core.ShiftMath
@@ -108,6 +109,7 @@ class MainActivity : AppCompatActivity() {
 
         observeShift()
         observeFriends()
+        observeBackup()
 
         if (savedInstanceState == null) {
             runFirstStartSetup()
@@ -268,6 +270,41 @@ class MainActivity : AppCompatActivity() {
         binding.shiftButton.setTextColor(ContextCompat.getColor(this, text))
     }
 
+    // ------------------------------------------------------- Sicherung im Konto
+
+    /**
+     * Zeigt den Hinweis, solange etwas auf die Übertragung ins Konto wartet (Schicht, Status für
+     * Freunde), und meldet, wenn Schichten aus dem Konto übernommen wurden. Ohne Anmeldung
+     * passiert hier nichts.
+     */
+    private fun observeBackup() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    try {
+                        BackupSync.pending(applicationContext).collectLatest { pending ->
+                            // Bei gutem Netz ist die Übertragung erledigt, bevor der Hinweis erscheint.
+                            if (pending) delay(SYNC_HINT_DELAY_MS)
+                            binding.syncHint.isVisible = pending
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w("MainActivity", "Stand der Sicherung konnte nicht gelesen werden", e)
+                    }
+                }
+                launch {
+                    BackupSync.restored.collect { count ->
+                        if (count > 0) {
+                            snack(resources.getQuantityString(R.plurals.backup_restored, count, count))
+                            BackupSync.restoredShown()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // ------------------------------------------------------- Freunde im Dienst
 
     private fun openFriends() = startActivity(Intent(this, FriendsActivity::class.java))
@@ -289,6 +326,8 @@ class MainActivity : AppCompatActivity() {
                             PresenceSync.dropStrayRegistration(applicationContext)
                             return@collectLatest
                         }
+                        // Sicherung: nachholen, was offen ist, und gelegentlich aus dem Konto abholen.
+                        BackupSync.request(applicationContext)
                         Cloud.acquire()
                         try {
                             if (!friendsActive) {
@@ -499,5 +538,8 @@ class MainActivity : AppCompatActivity() {
 
     private companion object {
         const val KEY_SETUP_DONE = "setup_done"
+
+        /** Erst nach dieser Zeit erscheint „Wird synchronisiert …“ (bei gutem Netz also gar nicht). */
+        const val SYNC_HINT_DELAY_MS = 2_500L
     }
 }

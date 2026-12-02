@@ -4,6 +4,7 @@
     alles – außer dem, was nur für genau dieses Handy gilt und auf einem anderen falsch wäre:
       friends.xml                        lokale Merker der Funktion "Freunde im Dienst"
                                          (Adresse für Benachrichtigungen, "schon übertragen")
+      backup.xml                         lokale Merker der Sicherung im Konto (zuletzt abgeholt)
       login.xml                          eine gerade begonnene Anmeldung (gilt nur Minuten)
       com.google.firebase.messaging.xml  Schalter "bei Googles Push-Dienst registriert"
       com.google.android.gms.appid.xml   Push-Registrierung dieses Handys
@@ -14,6 +15,9 @@
         <exclude
             domain="sharedpref"
             path="friends.xml" />
+        <exclude
+            domain="sharedpref"
+            path="backup.xml" />
         <exclude
             domain="sharedpref"
             path="login.xml" />
@@ -28,6 +32,9 @@
         <exclude
             domain="sharedpref"
             path="friends.xml" />
+        <exclude
+            domain="sharedpref"
+            path="backup.xml" />
         <exclude
             domain="sharedpref"
             path="login.xml" />

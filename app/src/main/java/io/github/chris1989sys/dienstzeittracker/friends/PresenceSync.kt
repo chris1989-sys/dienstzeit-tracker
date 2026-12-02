@@ -159,6 +159,17 @@ object PresenceSync {
         return FriendsPrefs(context).syncedStatus == "$uid/$since"
     }
 
+    /** Wartet der Status für Freunde noch auf die Übertragung (z. B. weil kein Internet da ist)? */
+    suspend fun pending(context: Context): Boolean {
+        val app = context.applicationContext
+        val uid = Cloud.uid ?: return false
+        val prefs = FriendsPrefs(app)
+        if (!prefs.registered) return false
+        val shiftStart = (app as App).database.shiftDao().getActive()?.startMillis
+        val wanted = FriendsMath.desiredStatus(prefs.visible, shiftStart, System.currentTimeMillis())?.let { "$uid/$it" }
+        return wanted != prefs.syncedStatus
+    }
+
     private fun enqueue(app: Context) {
         val request = OneTimeWorkRequestBuilder<PresenceWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())

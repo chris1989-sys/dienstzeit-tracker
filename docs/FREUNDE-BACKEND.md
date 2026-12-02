@@ -1,8 +1,9 @@
-# Freunde im Dienst – Backend
+# Freunde im Dienst und Sicherung – Backend
 
 Beschreibt das Datenmodell, die Zugriffsregeln und die Abläufe der Funktion „Freunde im
-Dienst“ **unabhängig von der Plattform**. Die Android-App ist nur ein Client davon; eine
-spätere iOS-App oder Web-App (PWA) kann dieselbe Datenbank mit denselben Regeln benutzen.
+Dienst“ und der Sicherung der Schichten im Konto – **unabhängig von der Plattform**. Clients
+sind die Android-App und die Web-App ([WEB-APP.md](WEB-APP.md)); beide benutzen dieselbe
+Datenbank mit denselben Regeln.
 
 Maßgeblich sind immer die Regeln in [`backend/database.rules.json`](../backend/database.rules.json)
 und ihre Tests in [`backend/test`](../backend/test) – dieses Dokument erklärt sie.
@@ -12,28 +13,35 @@ und ihre Tests in [`backend/test`](../backend/test) – dieses Dokument erklärt
 | Baustein | Aufgabe |
 | --- | --- |
 | Firebase Authentication | Anmeldung mit Google, nur Scope `openid`. Ergebnis ist eine Firebase-Nutzer-ID (`uid`). |
-| Firebase Realtime Database (Region `europe-west1`, Belgien) | Speichert Konten, Freundschaften und den Dienststatus. Zugriff über SDK **oder** über REST. |
-| Firebase Cloud Messaging (FCM) | Stellt die Benachrichtigung „… ist im Dienst“ zu. |
-| Push-Dienst ([`backend/push-relay`](../backend/push-relay)) | Kleines Node-Programm auf einem eigenen Server: beobachtet den Status und löst die FCM-Nachrichten aus. Ersetzt „Cloud Functions“, die es im kostenlosen Firebase-Tarif nicht gibt. |
+| Firebase Realtime Database (Region `europe-west1`, Belgien) | Speichert Konten, Freundschaften, den Dienststatus und die Sicherung der Schichten. Zugriff über SDK **oder** über REST. |
+| Firebase Cloud Messaging (FCM) | Stellt die Benachrichtigungen zu (Android und Web Push). |
+| Firebase Hosting | Liefert die Web-App aus (`dienstzeit-tracker.web.app`). |
+| Push-Dienst ([`backend/push-relay`](../backend/push-relay)) | Kleines Node-Programm auf einem eigenen Server: beobachtet den Status und die laufenden Dienste der Web-Nutzer und löst die FCM-Nachrichten aus. Ersetzt „Cloud Functions“, die es im kostenlosen Firebase-Tarif nicht gibt. |
 
 Das Firebase-Projekt läuft im kostenlosen Tarif (Spark). Im Repository liegen nur die
-öffentlichen Client-Angaben (`app/google-services.json`: Projekt-ID, App-ID, API-Schlüssel für
-Clients). Sie sind dafür gedacht, in Apps ausgeliefert zu werden – der Schutz der Daten kommt
+öffentlichen Client-Angaben (`app/google-services.json` und `web/src/config.js`: Projekt-ID,
+App-ID, API-Schlüssel für Clients). Sie sind dafür gedacht, in Apps ausgeliefert zu werden – der Schutz der Daten kommt
 allein aus den Regeln unten. **Verwaltungs-Zugangsdaten (Dienstkonto-Schlüssel) liegen nie im
 Repository**, sondern nur auf dem Server des Push-Dienstes.
 
 ## 2. Grundsätze
 
 - **Kein Sammelzugriff.** Auf der obersten Ebene und auf den Sammelknoten (`/users`, `/codes`,
-  `/profiles`, `/status`, `/friends`, `/requests`) ist Lesen verboten. Gelesen wird immer nur
+  `/profiles`, `/status`, `/friends`, `/requests`, `/shift`, `/history`) ist Lesen verboten. Gelesen wird immer nur
   ein einzelner, benannter Eintrag. Es gibt keinen Pfad, der alle Nutzer oder alle Status liefert.
 - **Schreiben nur Eigenes.** Jeder Nutzer schreibt nur unter seiner eigenen `uid` – mit zwei eng
   begrenzten Ausnahmen: eine Anfrage in den Eingang eines anderen legen und eine Freundschaft
   in beide Richtungen zugleich anlegen bzw. lösen.
 - **Status nur für bestätigte Freunde.** Name und Status eines Nutzers kann nur lesen, wer mit
   ihm in **beide** Richtungen als Freund eingetragen ist.
-- **So wenig Daten wie möglich.** Keine E-Mail-Adresse, kein Klarname, kein Profilbild, keine
-  Schicht-Historie. Der Status existiert nur, solange jemand im Dienst **und** sichtbar ist.
+- **So wenig Daten wie möglich.** Keine E-Mail-Adresse, kein Klarname, kein Profilbild. Der
+  Status existiert nur, solange jemand im Dienst **und** sichtbar ist.
+- **Die Sicherung gehört nur dem Nutzer.** Seine abgeschlossenen Schichten (`/history/<uid>`)
+  und sein laufender Dienst in der Web-App (`/shift/<uid>`) kann ausschließlich er selbst lesen
+  und schreiben – ohne Ausnahme, auch nicht für bestätigte Freunde.
+- **Zeiten kommen vom Gerät.** Dienstbeginn, Dienstende und Änderungen am Pannen-Zähler tragen
+  die Uhrzeit des Geräts im Moment des Ereignisses, nicht die des Servers bei der Ankunft. So
+  stimmen Zeitpunkt und Reihenfolge auch dann, wenn ein Eintrag erst später übertragen wird.
 
 ## 3. Anmeldung (nur `openid`)
 
@@ -93,16 +101,17 @@ App nichts verloren hat. Firebase nimmt ID-Tokens für jeden OAuth-Client des ei
   `LoginRedirectActivity` (Rücksprung). Die Anmeldeseite erscheint als Reiter über der App
   („Custom Tab“). Enthält ein Token wider Erwarten doch Angaben zur Person, fordert die App
   einmal ein frisches an (`grant_type=refresh_token`, `scope=openid`) und bricht sonst ab.
-- **iOS (später):** derselbe Client und derselbe Ablauf, z. B. mit `ASWebAuthenticationSession`
-  oder AppAuth. Das fertige Google-Sign-In-SDK fragt nach heutigem Stand immer auch Profil und
-  E-Mail an.
-- **Web/PWA (später):** weder `signInWithPopup` mit dem Standard-Google-Anbieter (fragt Profil
-  und E-Mail an) noch die Schaltfläche „Sign in with Google“ benutzen. Eine reine Browser-App
-  kann den Code-Ablauf oben nicht nutzen (kein eigenes Adress-Schema, Web-Client nur mit
-  Geheimnis). In Frage kommt `response_type=id_token` mit dem Web-Client; dafür muss die
-  Adresse der Web-App in der Google Cloud Console als Rücksprung eingetragen werden. **Vorher
-  mit einem echten Konto nachmessen**, dass dieses Token nur die Kennnummer enthält – das ist
-  noch nicht geprüft – und die Prüfung aus Schritt 3 auch dort einbauen.
+- **Web-App:** Eine reine Browser-App kann den Code-Ablauf oben nicht nutzen (kein eigenes
+  Adress-Schema, Web-Client nur mit Geheimnis). Sie fragt deshalb mit dem Web-Client des
+  Projekts direkt ein ID-Token an (`response_type=id_token`, `scope=openid`, `nonce`) und
+  prüft es wie in Schritt 3, bevor es an Firebase geht. Ein Zugriffstoken entsteht dabei nicht,
+  Schritt 5 entfällt. Rücksprung-Adresse ist `<Web-App>/__/auth/handler`; sie ist für den
+  Web-Client schon hinterlegt. `signInWithPopup` mit dem Standard-Google-Anbieter und die
+  Schaltfläche „Sign in with Google“ scheiden aus, weil sie Profil und E-Mail-Adresse anfragen.
+  Einzelheiten: [WEB-APP.md](WEB-APP.md), Abschnitt 5.
+- **iOS (native App, bisher nicht gebaut):** derselbe Client und derselbe Ablauf wie bei
+  Android, z. B. mit `ASWebAuthenticationSession` oder AppAuth. Das fertige
+  Google-Sign-In-SDK fragt nach heutigem Stand immer auch Profil und E-Mail an.
 
 Alle Clients melden sich im selben Firebase-Projekt an; dasselbe Google-Konto ergibt auf jeder
 Plattform dieselbe `uid`.
@@ -142,9 +151,28 @@ sechsstelliger Freundescode (erste Ziffer nie 0).
 
 /friends/<uid>/<freundUid> = true bestätigte Freundschaft; steht immer in beiden Richtungen
 
+/shift/<uid>                      laufender Dienst eines Nutzers der Web-App – nur er selbst;
+                                  existiert nur, solange der Dienst läuft
+    start       Dienstbeginn (Uhr des Geräts)
+    pannen      Pannen-Zähler, 0–999
+    updatedAt   Zeit der letzten Eingabe (Uhr des Geräts)
+
+/history/<uid>/<start>            Sicherung einer abgeschlossenen Schicht – nur der Nutzer selbst;
+                                  <start> = Dienstbeginn als 13 Ziffern
+    start       Dienstbeginn
+    end         Dienstende (höchstens 10 Stunden nach dem Beginn)
+    pannen      Pannen-Zähler, 0–999
+    auto        true, wenn nach 10 Stunden automatisch beendet (fehlt sonst)
+
 /pushState/<uid>         = Zeit   Merkliste des Push-Dienstes („für diesen Dienstbeginn schon
                                   gemeldet“). Für Clients gesperrt.
+/shiftPush/<uid>                  Merkliste des Push-Dienstes („für diesen Dienst schon an 50 %
+                                  bzw. die letzte Stunde erinnert“). Für Clients gesperrt.
 ```
+
+Datum und Dauer einer Schicht stehen nicht eigens in der Sicherung – sie ergeben sich aus
+Beginn und Ende. Die Android-App führt den laufenden Dienst nur auf dem Handy und schreibt
+`/shift` nicht; sie benutzt von den neuen Pfaden nur `/history`.
 
 `<fid>` ist die Firebase-Installations-Kennung des Geräts – die Adresse, an die FCM zustellt.
 
@@ -159,7 +187,9 @@ sechsstelliger Freundescode (erste Ziffer nie 0).
 | `/requests/<code>` | der Inhaber des Codes (ganzer Eingang) | der Inhaber darf den ganzen Eingang leeren |
 | `/requests/<code>/<von>` | der Absender (nur seine eigene Anfrage) | Anlegen: nur der Absender unter seiner `uid`, nur wenn es den Code gibt, er nicht der eigene ist und man mit dem Inhaber noch nicht befreundet ist; `name` und `code` müssen den eigenen Daten entsprechen. Löschen: Absender oder Inhaber. |
 | `/friends/<uid>` | nur der Nutzer | Anlegen: nur wer eine an den **eigenen** Code gerichtete Anfrage des anderen annimmt – und nur beide Richtungen in einem Schritt. Löschen: jede der beiden Seiten, nur beide Richtungen in einem Schritt. |
-| `/pushState` | niemand | niemand (nur der Push-Dienst mit Verwaltungszugriff) |
+| `/shift/<uid>` | nur der Nutzer | nur der Nutzer. `start` höchstens 15 Minuten in der Zukunft und höchstens 10 Stunden 15 Minuten alt; `updatedAt` nicht vor `start`. Feste Liste erlaubter Felder. |
+| `/history/<uid>` | nur der Nutzer | nur der Nutzer. Schlüssel aus 13 Ziffern; `end` nicht vor `start`, höchstens 10 Stunden danach und höchstens 15 Minuten in der Zukunft; `pannen` ganze Zahl von 0 bis 999. Feste Liste erlaubter Felder. |
+| `/pushState`, `/shiftPush` | niemand | niemand (nur der Push-Dienst mit Verwaltungszugriff) |
 
 „Bestätigter Freund von X“ heißt in den Regeln immer: `/friends/X/<ich>` **und**
 `/friends/<ich>/X` sind `true`.
@@ -222,21 +252,52 @@ Ausschalten von „Für Freunde sichtbar“, beim Abmelden und beim Löschen des
 entfernt nur einen Status, den es selbst gesetzt hat. Ist das Handy im Funkloch, wird der
 Abgleich nachgeholt, sobald wieder Netz da ist.
 
+**Laufender Dienst in der Web-App** (zusätzlich zum Status oben, unabhängig vom Schalter
+„Für Freunde sichtbar“):
+
+```
+Dienstbeginn:       shift/<uid> = { start: <jetzt>, pannen: 0, updatedAt: <jetzt> }
+Panne + oder −:     shift/<uid> = { start, pannen: <neu>, updatedAt: <jetzt> }
+Dienstende:         history/<uid>/<start> = { start, end: <jetzt>, pannen }
+                    shift/<uid>           = null
+```
+
+„Jetzt“ ist immer die Uhr des Geräts im Moment der Eingabe. Haben zwei Geräte denselben Dienst
+verändert, gilt der Eintrag mit dem späteren `updatedAt`.
+
+**Schicht sichern** (Android-App und Web-App, bei jedem Dienstende; mehrere auf einmal als
+ein Schreibzugriff auf `history/<uid>`):
+
+```
+history/<uid>/<start> = { start, end, pannen }            (plus auto: true nach automatischem Ende)
+```
+
+Wird ein Dienstende zurückgenommen („Rückgängig“), verschwindet der Eintrag wieder
+(`= null`). Beide Clients merken sich je Schicht, ob sie im Konto angekommen ist, und liefern
+nach, sobald wieder Netz da ist.
+
+**Sicherung zurückholen:** `history/<uid>` lesen – nach jeder Anmeldung sofort (neues Gerät,
+Neuinstallation), danach gelegentlich, damit Schichten vom jeweils anderen Gerät erscheinen.
+Was es auf dem Gerät noch nicht gibt, wird übernommen. Wartet auf dem Gerät eine Schicht mit
+demselben Beginn noch auf die Übertragung, gewinnt das Gerät; sonst gilt der Stand im Konto.
+Ein laufender Dienst wird nie überschrieben.
+
 **Gerät für Benachrichtigungen eintragen:** bei FCM registrieren, dann
 
 ```
-users/<uid>/devices/<fid> = { platform: "android", updatedAt: <Serverzeit> }
+users/<uid>/devices/<fid> = { platform: "android" | "web", updatedAt: <Zeit> }
 ```
 
-Die Android-App frischt den Eintrag höchstens einmal täglich auf und löscht ihn beim Abmelden.
+Beide Clients frischen den Eintrag gelegentlich auf und löschen ihn beim Abmelden.
 
 **Abmelden:** eigenen Status und eigenen Geräte-Eintrag löschen, Gerät bei FCM abmelden. Das
-Konto bleibt bestehen.
+Konto und die Sicherung bleiben bestehen; von diesem Gerät wird nichts mehr übertragen.
 
 **Konto löschen** – alles in einem Schritt, danach das Anmeldekonto bei Firebase löschen:
 
 ```
 status/<uid>, profiles/<uid>, users/<uid>           = null
+history/<uid>, shift/<uid>                          = null
 codes/<meinCode>, requests/<meinCode>               = null
 requests/<zielCode>/<uid>                           = null   (für jede eigene offene Anfrage)
 friends/<uid>/<freund>, friends/<freund>/<uid>      = null   (für jeden Freund)
@@ -248,6 +309,7 @@ friends/<uid>/<freund>, friends/<freund>/<uid>      = null   (für jeden Freund)
 2. `/requests/<meinCode>` – eingegangene Anfragen.
 3. `/friends/<uid>` – Liste der Freunde. Für jeden Freund einzeln:
    `/profiles/<freund>/name` und `/status/<freund>`.
+4. `/history/<uid>` – die eigene Sicherung; in der Web-App außerdem `/shift/<uid>`.
 
 Ein Status gilt nur, wenn `state == "onDuty"` und `since + 10 Stunden > jetzt`. Ältere Einträge
 (Handy war beim Dienstende aus) behandelt jeder Client als „nicht im Dienst“; der Push-Dienst
@@ -288,18 +350,48 @@ Ablauf:
    since = <Dienstbeginn>
    ```
 
-4. Das empfangende Gerät entscheidet selbst, ob es eine Benachrichtigung zeigt: bei `onDuty`
+4. Ein **Android-Gerät** entscheidet selbst, ob es eine Benachrichtigung zeigt: bei `onDuty`
    nur, wenn dort gerade eine Schicht läuft. Das kann nur das Gerät wissen – wer **unsichtbar**
-   im Dienst ist, steht in keiner Datenbank. Jeder Dienstbeginn wird je Gerät höchstens einmal
-   gezeigt; `to` verhindert, dass eine Meldung nach einem Kontowechsel beim Falschen landet.
+   im Dienst ist, steht dort in keiner Datenbank. Ein **Browser** muss dagegen jede
+   Push-Nachricht anzeigen; für Web-Geräte entscheidet deshalb der Push-Dienst: Bei `onDuty`
+   schickt er nur, wenn unter `/shift/<uid>` ein Dienst des Empfängers läuft. Jeder
+   Dienstbeginn wird je Gerät höchstens einmal gezeigt; `to` verhindert, dass eine Meldung
+   nach einem Kontowechsel beim Falschen landet.
 5. Meldet Google, dass ein Gerät nicht mehr erreichbar ist (App gelöscht, abgemeldet), entfernt
    der Push-Dienst dessen Eintrag.
 
-Derzeit kommen Benachrichtigungen nur auf Android an. Für eine Web-App (Web Push) ist die
-Nachricht im Push-Dienst schon vorbereitet (`platform: "web"`), es fehlt nur der Client. Für
-iOS wäre mehr nötig: Reine Daten-Nachrichten stellt Apple im Hintergrund nicht zuverlässig zu.
-Ein iOS-Client bräuchte deshalb sichtbare Mitteilungen samt eigener Filterung auf dem Gerät
-(Notification Service Extension) und im Push-Dienst einen Zusatz mit den APNs-Angaben.
+### Hinweise zum eigenen Dienst (nur Web-App)
+
+Die Android-App löst ihre Hinweise selbst auf dem Handy aus (System-Wecker) – daran ändert
+sich nichts. Ein Browser kann sich bei geschlossener Seite nicht selbst wecken. Für Nutzer der
+Web-App prüft deshalb der Push-Dienst alle 15 Sekunden die laufenden Dienste unter `/shift`
+und schickt an die **Web-Geräte** des Nutzers eine Daten-Nachricht:
+
+```
+type  = "shiftHalf" | "shiftLastHour" | "shiftAutoEnded"
+to    = <uid des Nutzers>
+start = <Dienstbeginn>
+```
+
+| Zeitpunkt | Nachricht | Was der Push-Dienst außerdem tut |
+| --- | --- | --- |
+| 240 Minuten (50 %) | `shiftHalf` | merkt es sich unter `/shiftPush/<uid>` |
+| 420 Minuten (eine Stunde vor Schluss) | `shiftLastHour` | ebenso |
+| 600 Minuten | `shiftAutoEnded` | trägt das Dienstende ein: `history/<uid>/<start>` mit `auto: true` (nur wenn der Nutzer die Schicht nicht schon selbst gesichert hat), löscht `shift/<uid>` und den Status für Freunde, der zu diesem Dienst gehört |
+
+Eine verpasste Schwelle wird nur nachgereicht, solange die nächste noch nicht erreicht ist
+(der Halbzeit-Hinweis bis 420 Minuten, „Nur noch 1 Stunde“ bis 480 Minuten); das automatische
+Dienstende wird höchstens zwei Stunden verspätet noch gemeldet. Ist die Seite gerade offen,
+zeigt sie den Hinweis selbst; beide tragen dasselbe Kennzeichen, es erscheint also nur eine
+Benachrichtigung.
+
+### Plattformen
+
+Benachrichtigungen kommen auf Android und – über Web Push – in der Web-App an, auf dem iPhone
+also in der Web-App auf dem Home-Bildschirm (ab iOS 16.4). Eine native iOS-App bräuchte mehr:
+Reine Daten-Nachrichten stellt Apple im Hintergrund nicht zuverlässig zu; sie bräuchte sichtbare
+Mitteilungen samt eigener Filterung auf dem Gerät (Notification Service Extension) und im
+Push-Dienst einen Zusatz mit den APNs-Angaben.
 
 ## 10. Push-Dienst betreiben
 
@@ -320,8 +412,9 @@ Der Dienst braucht nur ausgehendes Internet – keinen offenen Port, keine eigen
 3. Kontrolle: `docker logs -f <Name>` – erwartet werden „Push-Dienst gestartet“ und „Mit der
    Datenbank verbunden“. Das Protokoll enthält keine Namen und keine Nutzer-IDs.
 
-Fällt der Dienst aus, funktioniert alles andere weiter (Freundesliste, Status) – es kommen nur
-keine Benachrichtigungen. Nach dem Wiederanlauf holt er noch laufende Dienste nach.
+Fällt der Dienst aus, funktioniert alles andere weiter (Freundesliste, Status, Sicherung) – es
+kommen nur keine Benachrichtigungen, und ein vergessener Dienst in der Web-App wird erst beim
+nächsten Öffnen der Seite beendet. Nach dem Wiederanlauf holt er noch laufende Dienste nach.
 
 ## 11. Regeln ändern und testen
 
@@ -334,7 +427,8 @@ npm run deploy:rules   # Regeln ins Firebase-Projekt einspielen (firebase login 
 
 Die Tests prüfen unter anderem: kein Lesen auf Sammelknoten, kein Lesen fremder Status ohne
 beidseitige Freundschaft, keine einseitig angelegte Freundschaft, kein Raten oder Auslesen von
-Codes, vollständiges Löschen eines Kontos.
+Codes, vollständiges Löschen eines Kontos, Sicherung und laufender Dienst nur für den Nutzer
+selbst (auch nicht für bestätigte Freunde, auch nicht unangemeldet).
 
 ## 12. Bewusste Entscheidungen und Grenzen
 
@@ -352,20 +446,38 @@ Codes, vollständiges Löschen eines Kontos.
 - **Mehrere Geräte je Konto** sind möglich; jedes trägt sich unter `devices` ein. Der Status
   gehört dem Gerät, das ihn gesetzt hat.
 - **Ohne Anmeldung** baut die Android-App keine Verbindung zu Firebase auf.
-- **Sicherungen:** Die lokalen Merker der Funktion gelten nur für das jeweilige Gerät und sind
-  von der Android-Sicherung ausgenommen; nach dem Zurückspielen holt sich die App die
-  Einstellungen aus dem Konto.
+- **Sicherungen des Handys:** Die lokalen Merker der Funktion gelten nur für das jeweilige
+  Gerät und sind von der Android-Sicherung ausgenommen; nach dem Zurückspielen holt sich die
+  App die Einstellungen aus dem Konto.
+- **Eigene Warteschlange statt des Offline-Speichers von Firebase.** Firebase bietet an,
+  Schreibzugriffe auf dem Gerät zwischenzuspeichern („Offline-Persistenz“). Beide Clients
+  erreichen dasselbe Verhalten mit einer eigenen, dauerhaften Warteschlange – bewusst:
+  - Im Browser hat die Echtzeit-Datenbank keinen dauerhaften Zwischenspeicher; was beim
+    Schließen der Seite noch wartet, ginge verloren.
+  - Unter Android würde der Zwischenspeicher des SDK auch Namen und Status der Freunde auf dem
+    Handy ablegen. Er ließe sich nach Abmelden oder Löschen des Kontos nicht gezielt leeren und
+    würde mit der Android-Sicherung auf ein anderes Gerät wandern.
+  - Das SDK verrät nicht, ob noch etwas wartet – der Hinweis „Wird synchronisiert, sobald
+    Verbindung besteht“ ließe sich damit nicht zuverlässig zeigen.
+  - Android: Jede Schicht trägt in der Datenbank der App einen Merker „im Konto gesichert“;
+    übertragen wird per REST, und der WorkManager des Systems liefert nach, sobald wieder Netz
+    da ist – auch wenn die App inzwischen beendet wurde. Web-App: siehe
+    [WEB-APP.md](WEB-APP.md), Abschnitt 4.
+- **Die Historie gehört zum Gerät, die Sicherung zum Konto.** Meldet sich auf einem Handy ein
+  anderes Konto an, werden die dort vorhandenen Schichten auch in dieses Konto gesichert.
+- **Web-App und Android-App führen den laufenden Dienst getrennt.** Gemeinsam sind Freunde,
+  Einstellungen und die Sicherung der abgeschlossenen Schichten.
 
-## 13. Was ein weiterer Client (iOS, PWA) tun muss
+## 13. Was ein weiterer Client (z. B. eine native iOS-App) tun muss
 
-1. Im selben Firebase-Projekt eine App anlegen (Web) bzw. den vorhandenen Eintrag „iOS-App“
-   verwenden und deren Client-Konfiguration nehmen. Der iOS-Eintrag besteht schon, weil an ihm
-   der Anmelde-Zugang aus Abschnitt 3 hängt – er darf deshalb nicht gelöscht werden, auch
-   solange es keine iOS-App gibt.
+1. Den vorhandenen Eintrag „iOS-App“ im Firebase-Projekt verwenden und dessen
+   Client-Konfiguration nehmen. Der Eintrag besteht schon, weil an ihm der Anmelde-Zugang aus
+   Abschnitt 3 hängt – er darf deshalb nicht gelöscht werden, auch solange es keine iOS-App gibt.
 2. Anmeldung wie in Abschnitt 3 (nur `openid`, Token vor der Weitergabe prüfen).
-3. Lesen und Schreiben genau nach den Abschnitten 6 und 7 – per SDK oder REST.
+3. Lesen und Schreiben genau nach den Abschnitten 6 und 7 – per SDK oder REST. Zeiten von
+   Dienst-Ereignissen immer von der Uhr des Geräts nehmen.
 4. Für Benachrichtigungen: bei FCM registrieren, Geräte-Eintrag mit passender `platform`
-   schreiben und die Daten-Nachricht aus Abschnitt 9 auswerten.
+   schreiben und die Daten-Nachrichten aus Abschnitt 9 auswerten.
 
-An der Datenbank und den Regeln muss dafür nichts geändert werden. Der Push-Dienst kann eine
-Web-App schon bedienen; für iOS-Benachrichtigungen braucht er den in Abschnitt 9 genannten Zusatz.
+An der Datenbank und den Regeln muss dafür nichts geändert werden; für iOS-Benachrichtigungen
+braucht der Push-Dienst den in Abschnitt 9 genannten Zusatz.

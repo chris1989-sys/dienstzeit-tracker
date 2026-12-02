@@ -1,26 +1,56 @@
 'use strict';
 /**
- * Push-Dienst der Funktion "Freunde im Dienst" - die eigentliche Logik, ohne Firebase-Anmeldung
+ * Push-Dienst des Dienstzeit Trackers - die eigentliche Logik, ohne Firebase-Anmeldung
  * (Datenbank und Versand werden hereingereicht, damit sie sich testen laesst).
  *
- * Aufgabe: Sobald unter /status/<uid> ein Dienst auftaucht, bekommen alle bestaetigten Freunde
- * dieser Person eine Push-Nachricht (Firebase Cloud Messaging) - je Dienst genau eine.
+ * Zwei Aufgaben:
  *
- * Der Dienst entscheidet NICHT, ob "nur wenn ich selbst im Dienst bin" zutrifft: Das weiss nur
- * das Geraet des Empfaengers (wer unsichtbar im Dienst ist, steht nicht in der Datenbank).
- * Deshalb geht eine reine Daten-Nachricht hinaus und die App zeigt sie an oder verwirft sie.
- * Wer Benachrichtigungen ganz ausgeschaltet hat ("off"), bekommt gar nichts geschickt.
+ * 1. "Freunde im Dienst": Sobald unter /status/<uid> ein Dienst auftaucht, bekommen alle
+ *    bestaetigten Freunde dieser Person eine Push-Nachricht (Firebase Cloud Messaging) - je
+ *    Dienst genau eine.
+ *
+ *    Bei Android-Geraeten entscheidet der Dienst NICHT, ob "nur wenn ich selbst im Dienst bin"
+ *    zutrifft: Das weiss nur das Handy des Empfaengers (wer dort unsichtbar im Dienst ist, steht
+ *    nicht in der Datenbank). Deshalb geht eine reine Daten-Nachricht hinaus und die App zeigt
+ *    sie an oder verwirft sie. Ein Browser muss dagegen jede Push-Nachricht anzeigen (sonst
+ *    entzieht ihm z. B. Safari die Erlaubnis) - fuer Web-Geraete entscheidet deshalb der Dienst:
+ *    Der laufende Dienst eines Web-Nutzers steht unter /shift/<uid>.
+ *    Wer Benachrichtigungen ganz ausgeschaltet hat ("off"), bekommt gar nichts geschickt.
+ *
+ * 2. Hinweise zum eigenen Dienst fuer Nutzer der Web-App: Ein Browser kann sich nicht selbst
+ *    wecken, wenn die Seite geschlossen ist. Deshalb prueft der Dienst die laufenden Dienste
+ *    unter /shift regelmaessig und schickt bei 50 % ("Halbzeit"), eine Stunde vor Schluss und
+ *    beim automatischen Dienstende nach 10 Stunden eine Nachricht an die Web-Geraete des
+ *    Nutzers. Das automatische Dienstende traegt er dabei auch gleich in die Datenbank ein.
+ *    (Die Android-App erledigt das alles selbst auf dem Handy.)
  */
 
-const HOUR = 3600 * 1000;
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
 /** Ein Dienst endet spaetestens nach 10 Stunden von selbst. */
 const DUTY_MAX_MS = 10 * HOUR;
+/** 100 % = 8 Stunden. */
+const SHIFT_TARGET_MS = 8 * HOUR;
+/** Hinweis "Die Haelfte ist geschafft". */
+const SHIFT_HALF_MS = 4 * HOUR;
+/** Hinweis "Nur noch 1 Stunde". */
+const SHIFT_LAST_HOUR_MS = 7 * HOUR;
 /** Uhren-Toleranz zwischen Handy und Server. */
-const CLOCK_SKEW_MS = 15 * 60 * 1000;
-/** So lange stellt Google eine Nachricht noch zu, wenn das Handy gerade nicht erreichbar ist. */
+const CLOCK_SKEW_MS = 15 * MINUTE;
+/** So lange stellt Google eine Nachricht noch zu, wenn das Geraet gerade nicht erreichbar ist. */
 const PUSH_TTL_MS = 2 * HOUR;
+/** Hinweise zum eigenen Dienst veralten schneller. */
+const SHIFT_PUSH_TTL_MS = 45 * MINUTE;
+/** Das automatische Dienstende wird nur gemeldet, wenn es nicht schon lange her ist. */
+const AUTO_END_NOTIFY_MAX_LATE_MS = 2 * HOUR;
 /** Merkliste "fuer diesen Dienst wurde schon gemeldet" wird nach einem Tag aufgeraeumt. */
 const PUSH_STATE_KEEP_MS = 24 * HOUR;
+/**
+ * Googles Push-Dienst kennt eine neue Kennung manchmal erst einige Sekunden nach der Anmeldung
+ * und meldet sie bis dahin als "nicht registriert". Ein frisch eingetragenes Geraet wird deshalb
+ * nicht gleich wieder entfernt.
+ */
+const NEW_DEVICE_GRACE_MS = 10 * MINUTE;
 
 /**
  * Je Nutzer werden hoechstens so viele Geraete angeschrieben. Ueblich sind ein oder zwei; die
@@ -48,10 +78,41 @@ function isValidStatus(value, nowMs) {
     value.since <= nowMs + CLOCK_SKEW_MS;
 }
 
+/** Laufender Dienst eines Web-Nutzers, wie er unter /shift/<uid> steht. */
+function isShift(value) {
+  return !!value && typeof value === 'object' && typeof value.start === 'number' && value.start > 0;
+}
+
 /**
- * Baut die Nachricht fuer ein Geraet. Nur Daten, keine fertige Anzeige (siehe oben).
- * 'to' nennt das Konto, fuer das sie bestimmt ist: Ist auf dem Geraet inzwischen niemand oder
- * jemand anderes angemeldet, verwirft die App sie.
+ * Entscheidet, was bei einem laufenden Dienst zu tun ist - dieselben Regeln wie in der
+ * Android-App (ShiftMath.evaluate). "mark" = Schwelle ist erreicht und wird abgehakt,
+ * "send" = der Hinweis wird auch wirklich verschickt. Veraltete Hinweise (Dienst war lange
+ * nicht erreichbar) werden nur abgehakt: "Halbzeit" nicht mehr ab 7 Stunden, "nur noch
+ * 1 Stunde" nicht mehr ab 100 %.
+ */
+function evaluateShift(elapsedMs, notifiedHalf, notifiedLastHour) {
+  if (elapsedMs >= DUTY_MAX_MS) {
+    return { autoEnd: true, markHalf: false, sendHalf: false, markLastHour: false, sendLastHour: false };
+  }
+  const markHalf = !notifiedHalf && elapsedMs >= SHIFT_HALF_MS;
+  const markLastHour = !notifiedLastHour && elapsedMs >= SHIFT_LAST_HOUR_MS;
+  return {
+    autoEnd: false,
+    markHalf,
+    sendHalf: markHalf && elapsedMs < SHIFT_LAST_HOUR_MS,
+    markLastHour,
+    sendLastHour: markLastHour && elapsedMs < SHIFT_TARGET_MS,
+  };
+}
+
+function webpush(ttlMs) {
+  return { headers: { TTL: String(Math.floor(ttlMs / 1000)), Urgency: 'high' } };
+}
+
+/**
+ * Baut die Nachricht "Freund ist im Dienst" fuer ein Geraet. Nur Daten, keine fertige Anzeige
+ * (siehe oben). 'to' nennt das Konto, fuer das sie bestimmt ist: Ist auf dem Geraet inzwischen
+ * niemand oder jemand anderes angemeldet, verwirft die Android-App sie.
  */
 function buildMessage(fid, entry, toUid, friendUid, friendName, since) {
   const message = {
@@ -68,17 +129,34 @@ function buildMessage(fid, entry, toUid, friendUid, friendName, since) {
   if (entry.platform === 'android') {
     message.android = { priority: 'high', ttl: PUSH_TTL_MS, collapseKey: 'duty_' + friendUid };
   } else if (entry.platform === 'web') {
-    // Vorbereitet fuer eine spaetere Web-App: gleiche Daten, Zustellung ueber Web Push.
-    message.webpush = { headers: { TTL: String(Math.floor(PUSH_TTL_MS / 1000)), Urgency: 'high' } };
+    // Web-App: gleiche Daten, Zustellung ueber Web Push.
+    message.webpush = webpush(PUSH_TTL_MS);
   }
   return message;
+}
+
+/**
+ * Baut den Hinweis zum eigenen Dienst fuer ein Web-Geraet.
+ * type: "shiftHalf" | "shiftLastHour" | "shiftAutoEnded".
+ */
+function buildShiftMessage(fid, type, toUid, start) {
+  return {
+    fid,
+    data: { type, to: toUid, start: String(start) },
+    webpush: webpush(type === 'shiftAutoEnded' ? PUSH_TTL_MS : SHIFT_PUSH_TTL_MS),
+  };
 }
 
 function createRelay({ db, messaging, log = console.log, now = Date.now }) {
   let queue = Promise.resolve();
   let started = false;
   let statusRef = null;
-  const stats = { pushes: 0, duties: 0, deadDevices: 0, errors: 0 };
+  let shiftRef = null;
+  /** Laufende Dienste der Web-Nutzer, wie sie gerade in der Datenbank stehen: uid -> Eintrag. */
+  const shifts = new Map();
+  /** Zu welchem Dienst wurde was schon gemeldet: uid -> { start, half, lastHour }. */
+  const memos = new Map();
+  const stats = { pushes: 0, duties: 0, deadDevices: 0, errors: 0, shiftHints: 0, autoEnded: 0 };
 
   /** Ereignisse nacheinander abarbeiten, damit sich zwei Aenderungen nicht ueberholen. */
   function enqueue(job) {
@@ -88,6 +166,37 @@ function createRelay({ db, messaging, log = console.log, now = Date.now }) {
     });
     return queue;
   }
+
+  /**
+   * Schickt eine Nachricht an ein Geraet. Liefert true, wenn Google sie angenommen hat. Ist das
+   * Geraet endgueltig nicht mehr erreichbar, wird sein Eintrag entfernt.
+   */
+  async function sendToDevice(ownerUid, fid, entry, message) {
+    try {
+      await messaging.send(message);
+      return true;
+    } catch (err) {
+      const code = (err && (err.code || (err.errorInfo && err.errorInfo.code))) || '';
+      const fresh = typeof entry.updatedAt === 'number' && now() - entry.updatedAt < NEW_DEVICE_GRACE_MS;
+      if (DEAD_DEVICE_CODES.has(code) && !fresh) {
+        await db.ref(`users/${ownerUid}/devices/${fid}`).remove();
+        stats.deadDevices += 1;
+        log('Nicht mehr erreichbares Geraet entfernt (' + code + ')');
+      } else {
+        stats.errors += 1;
+        log('Versand fehlgeschlagen: ' + (code || (err && err.message) || err));
+      }
+      return false;
+    }
+  }
+
+  /** Die Geraete eines Nutzers - gelesen wird nie mehr als die Obergrenze. */
+  async function devicesOf(uid) {
+    const snap = await db.ref(`users/${uid}/devices`).orderByKey().limitToLast(MAX_DEVICES_PER_USER).get();
+    return Object.entries(snap.val() || {}).filter(([, entry]) => entry && typeof entry === 'object');
+  }
+
+  // ------------------------------------------------------------- Freunde im Dienst
 
   async function handleStatus(uid, value) {
     if (!isValidStatus(value, now())) return { sent: 0, skipped: 'ungueltig oder abgelaufen' };
@@ -122,28 +231,23 @@ function createRelay({ db, messaging, log = console.log, now = Date.now }) {
       ]);
       // Nur bestaetigte Freundschaften (beide Richtungen).
       if (backSnap.val() !== true) continue;
-      if (notifySnap.val() === 'off') continue;
-      // Gelesen wird nur, was gebraucht wird - und nie mehr als die Obergrenze an Geraeten.
-      const devicesSnap = await db.ref(`users/${friendId}/devices`)
-        .orderByKey().limitToLast(MAX_DEVICES_PER_USER).get();
+      const notify = notifySnap.val();
+      if (notify === 'off') continue;
+
+      const devices = await devicesOf(friendId);
+      // "Nur wenn ich selbst im Dienst bin": Bei Web-Geraeten entscheidet der Dienst (siehe oben).
+      let webAllowed = true;
+      if (notify === 'onDuty' && devices.some(([, entry]) => entry.platform === 'web')) {
+        const own = (await db.ref('shift/' + friendId).get()).val();
+        webAllowed = isShift(own) && own.start > now() - DUTY_MAX_MS && own.start <= now() + CLOCK_SKEW_MS;
+      }
 
       let any = false;
-      for (const [fid, entry] of Object.entries(devicesSnap.val() || {})) {
-        if (!entry || typeof entry !== 'object') continue;
-        try {
-          await messaging.send(buildMessage(fid, entry, friendId, uid, name, since));
+      for (const [fid, entry] of devices) {
+        if (entry.platform === 'web' && !webAllowed) continue;
+        if (await sendToDevice(friendId, fid, entry, buildMessage(fid, entry, friendId, uid, name, since))) {
           sent += 1;
           any = true;
-        } catch (err) {
-          const code = (err && (err.code || (err.errorInfo && err.errorInfo.code))) || '';
-          if (DEAD_DEVICE_CODES.has(code)) {
-            await db.ref(`users/${friendId}/devices/${fid}`).remove();
-            stats.deadDevices += 1;
-            log('Nicht mehr erreichbares Geraet entfernt (' + code + ')');
-          } else {
-            stats.errors += 1;
-            log('Versand fehlgeschlagen: ' + (code || (err && err.message) || err));
-          }
         }
       }
       if (any) reached += 1;
@@ -151,6 +255,107 @@ function createRelay({ db, messaging, log = console.log, now = Date.now }) {
     stats.pushes += sent;
     return { sent, friends: reached };
   }
+
+  // ------------------------------------------------- Hinweise zum eigenen Dienst (Web-App)
+
+  /** Schickt einen Hinweis an alle Web-Geraete des Nutzers. Liefert die Zahl der Nachrichten. */
+  async function notifyOwn(uid, type, start) {
+    let sent = 0;
+    for (const [fid, entry] of await devicesOf(uid)) {
+      if (entry.platform !== 'web') continue; // die Android-App meldet sich selbst
+      if (await sendToDevice(uid, fid, entry, buildShiftMessage(fid, type, uid, start))) sent += 1;
+    }
+    stats.pushes += sent;
+    stats.shiftHints += sent;
+    return sent;
+  }
+
+  async function memoFor(uid, start) {
+    let memo = memos.get(uid);
+    if (!memo) {
+      const stored = (await db.ref('shiftPush/' + uid).get()).val();
+      memo = stored && typeof stored === 'object' ? stored : {};
+    }
+    if (memo.start !== start) memo = { start };
+    memos.set(uid, memo);
+    return memo;
+  }
+
+  /**
+   * Prueft einen laufenden Dienst: faellige Hinweise verschicken, nach 10 Stunden beenden.
+   * Darf beliebig oft aufgerufen werden.
+   */
+  async function checkShift(uid, value = shifts.get(uid)) {
+    if (!isShift(value)) return { skipped: 'kein laufender Dienst' };
+    const elapsed = now() - value.start;
+    // Solange nichts faellig sein kann, wird die Datenbank gar nicht erst gefragt.
+    if (elapsed < SHIFT_HALF_MS) return { sent: 0 };
+
+    const memo = await memoFor(uid, value.start);
+    const tick = evaluateShift(elapsed, memo.half === true, memo.lastHour === true);
+    if (tick.autoEnd) return autoEnd(uid, value, elapsed);
+    if (!tick.markHalf && !tick.markLastHour) return { sent: 0 };
+
+    let sent = 0;
+    if (tick.sendHalf) sent += await notifyOwn(uid, 'shiftHalf', value.start);
+    if (tick.sendLastHour) sent += await notifyOwn(uid, 'shiftLastHour', value.start);
+    // Erst nach dem Versand abhaken (wie oben): lieber nach einem Ausfall nachholen als verlieren.
+    const next = { start: value.start, half: memo.half === true || tick.markHalf, lastHour: memo.lastHour === true || tick.markLastHour };
+    memos.set(uid, next);
+    await db.ref('shiftPush/' + uid).set(next);
+    if (tick.sendHalf || tick.sendLastHour) {
+      log(`Hinweis zum Dienst (${tick.sendLastHour ? 'noch 1 Stunde' : 'Halbzeit'}): ${sent} Nachricht(en)`);
+    }
+    return { sent, half: tick.markHalf, lastHour: tick.markLastHour };
+  }
+
+  /** Automatisches Dienstende nach 10 Stunden - samt Eintrag in die Sicherung der Schichten. */
+  async function autoEnd(uid, value, elapsed) {
+    const ref = db.ref('shift/' + uid);
+    // Nur beenden, wenn der Dienst noch genau so in der Datenbank steht: Der Nutzer koennte ihn
+    // in diesem Moment selbst beendet oder einen neuen begonnen haben.
+    let removed = false;
+    const result = await ref.transaction((current) => {
+      removed = false;
+      // null heisst hier auch "noch nicht vom Server geladen": Dann entscheidet der Server und
+      // ruft diese Funktion mit dem echten Stand noch einmal auf.
+      if (current === null) return null;
+      if (current.start !== value.start) return undefined;
+      removed = true;
+      return null;
+    });
+    shifts.delete(uid);
+    memos.delete(uid);
+    if (!result.committed || !removed) return { sent: 0, skipped: 'inzwischen geaendert' };
+
+    const pannen = Number.isInteger(value.pannen) && value.pannen >= 0 && value.pannen <= 999 ? value.pannen : 0;
+    // Hat der Nutzer diese Schicht gerade selbst beendet und gesichert (nur der laufende Dienst
+    // stand noch da), bleibt sein Eintrag unveraendert.
+    const entry = { start: value.start, end: value.start + DUTY_MAX_MS, pannen, auto: true };
+    const saved = await db.ref(`history/${uid}/${value.start}`).transaction((current) => (current === null ? entry : undefined));
+    // Der Status fuer Freunde gehoert zu diesem Dienst - dann endet er mit ihm.
+    const status = (await db.ref('status/' + uid).get()).val();
+    if (status && status.since === value.start) await db.ref('status/' + uid).remove();
+    await db.ref('shiftPush/' + uid).remove();
+    if (!saved.committed) {
+      log('Dienst war schon vom Nutzer beendet und gesichert: nur aufgeraeumt');
+      return { sent: 0, autoEnded: false, skipped: 'schon gesichert' };
+    }
+
+    let sent = 0;
+    if (elapsed < DUTY_MAX_MS + AUTO_END_NOTIFY_MAX_LATE_MS) sent = await notifyOwn(uid, 'shiftAutoEnded', value.start);
+    stats.autoEnded += 1;
+    log(`Dienst nach 10 Stunden automatisch beendet: ${sent} Nachricht(en)`);
+    return { sent, autoEnded: true };
+  }
+
+  /** Regelmaessige Pruefung aller laufenden Dienste (index.js ruft das im Abstand weniger Sekunden auf). */
+  function tickShifts() {
+    for (const uid of shifts.keys()) enqueue(() => checkShift(uid));
+    return queue;
+  }
+
+  // ------------------------------------------------------------------ Aufraeumen
 
   /** Aufraeumen: abgelaufene Status (Handy war beim Dienstende aus) und alte Merkzettel. */
   async function sweep() {
@@ -177,6 +382,16 @@ function createRelay({ db, messaging, log = console.log, now = Date.now }) {
         removedState += 1;
       }
     }
+    // Merkzettel zu Diensten, die es nicht mehr gibt (beendet, waehrend der Dienst nicht lief).
+    const shiftState = (await db.ref('shiftPush').get()).val() || {};
+    for (const [uid, memo] of Object.entries(shiftState)) {
+      const current = (await db.ref(`shift/${uid}/start`).get()).val();
+      if (!memo || typeof memo !== 'object' || memo.start !== current) {
+        await db.ref('shiftPush/' + uid).remove();
+        memos.delete(uid);
+        removedState += 1;
+      }
+    }
     if (removedStatus || removedState) {
       log(`Aufgeraeumt: ${removedStatus} abgelaufene Status, ${removedState} alte Merkzettel`);
     }
@@ -186,17 +401,40 @@ function createRelay({ db, messaging, log = console.log, now = Date.now }) {
   function start() {
     if (started) return;
     started = true;
-    statusRef = db.ref('status');
-    const onChange = (snap) => { enqueue(() => handleStatus(snap.key, snap.val())); };
     const onError = (err) => { stats.errors += 1; log('FEHLER Datenbank-Verbindung: ' + (err && err.message ? err.message : err)); };
-    statusRef.on('child_added', onChange, onError);
-    statusRef.on('child_changed', onChange, onError);
+
+    statusRef = db.ref('status');
+    const onStatus = (snap) => { enqueue(() => handleStatus(snap.key, snap.val())); };
+    statusRef.on('child_added', onStatus, onError);
+    statusRef.on('child_changed', onStatus, onError);
+
+    shiftRef = db.ref('shift');
+    const onShift = (snap) => {
+      const uid = snap.key;
+      shifts.set(uid, snap.val());
+      enqueue(() => checkShift(uid));
+    };
+    shiftRef.on('child_added', onShift, onError);
+    shiftRef.on('child_changed', onShift, onError);
+    shiftRef.on('child_removed', (snap) => {
+      const uid = snap.key;
+      shifts.delete(uid);
+      enqueue(async () => {
+        if (shifts.has(uid)) return; // inzwischen laeuft schon der naechste Dienst
+        const had = memos.delete(uid);
+        if (had) await db.ref('shiftPush/' + uid).remove();
+      });
+    }, onError);
   }
 
   function stop() {
     if (statusRef) statusRef.off();
+    if (shiftRef) shiftRef.off();
     statusRef = null;
+    shiftRef = null;
     started = false;
+    shifts.clear();
+    memos.clear();
     return queue;
   }
 
@@ -204,14 +442,17 @@ function createRelay({ db, messaging, log = console.log, now = Date.now }) {
     start,
     stop,
     sweep: () => enqueue(sweep),
+    tickShifts,
     /** Wartet, bis alle bisher eingegangenen Ereignisse abgearbeitet sind (fuer Tests). */
     idle: () => queue,
     handleStatus,
+    checkShift,
     stats,
   };
 }
 
 module.exports = {
-  createRelay, buildMessage, isValidStatus,
-  DUTY_MAX_MS, CLOCK_SKEW_MS, PUSH_TTL_MS, PUSH_STATE_KEEP_MS, MAX_DEVICES_PER_USER,
+  createRelay, buildMessage, buildShiftMessage, isValidStatus, isShift, evaluateShift,
+  DUTY_MAX_MS, CLOCK_SKEW_MS, PUSH_TTL_MS, SHIFT_PUSH_TTL_MS, PUSH_STATE_KEEP_MS, MAX_DEVICES_PER_USER,
+  SHIFT_HALF_MS, SHIFT_LAST_HOUR_MS, SHIFT_TARGET_MS, NEW_DEVICE_GRACE_MS, AUTO_END_NOTIFY_MAX_LATE_MS,
 };
