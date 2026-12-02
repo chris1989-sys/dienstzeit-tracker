@@ -2,7 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Nur für den Update-Check und den Download neuer Versionen von GitHub. -->
+    <!-- Für den Update-Check und den Download neuer Versionen von GitHub sowie – nur nach
+         freiwilliger Anmeldung – für die Funktion "Freunde im Dienst" (Firebase). -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Hinweise (50 %, noch 1 Stunde) und die Dauerbenachrichtigung. -->
@@ -32,12 +33,14 @@
     <application
         android:name=".App"
         android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.DienstzeitTracker"
-        tools:ignore="DataExtractionRules">
+        tools:targetApi="s">
 
         <activity
             android:name=".ui.MainActivity"
@@ -60,6 +63,33 @@
             android:exported="false"
             android:label="@string/help_title"
             android:parentActivityName=".ui.MainActivity" />
+
+        <activity
+            android:name=".ui.FriendsActivity"
+            android:exported="false"
+            android:label="@string/friends_title"
+            android:parentActivityName=".ui.MainActivity" />
+
+        <!-- Freunde im Dienst: Push-Nachrichten "ein Freund ist in den Dienst gegangen". -->
+        <service
+            android:name=".friends.PushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
+        <!-- Ohne Anmeldung registriert sich die App nicht für Push-Nachrichten; eingeschaltet
+             wird das erst beim Einrichten der Freunde-Funktion. -->
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="false" />
+
+        <!-- Empfänger-Adresse ist die Installations-Kennung (FID) – Googles aktueller Weg,
+             der die früheren Geräte-Token ablöst. -->
+        <meta-data
+            android:name="firebase_messaging_installation_id_enabled"
+            android:value="true" />
 
         <service
             android:name=".service.ShiftService"

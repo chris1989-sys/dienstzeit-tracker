@@ -1,5 +1,6 @@
 package io.github.chris1989sys.dienstzeittracker.ui
 
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
@@ -36,6 +37,8 @@ class HelpActivity : AppCompatActivity() {
                 toast(R.string.help_oem_fallback)
             }
         }
+
+        binding.friendsButton.setOnClickListener { startActivity(Intent(this, FriendsActivity::class.java)) }
     }
 
     private fun toast(textRes: Int) = Toast.makeText(this, textRes, Toast.LENGTH_LONG).show()

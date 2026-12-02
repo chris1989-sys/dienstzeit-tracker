@@ -1,0 +1,16 @@
+{
+  "name": "dienstzeit-push-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Push-Dienst der Funktion 'Freunde im Dienst' (Firebase Cloud Messaging)",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.5.1"
+  }
+}

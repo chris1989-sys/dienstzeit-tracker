@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -24,13 +25,22 @@ import io.github.chris1989sys.dienstzeittracker.core.Notifications
 import io.github.chris1989sys.dienstzeittracker.core.ShiftMath
 import io.github.chris1989sys.dienstzeittracker.data.Shift
 import io.github.chris1989sys.dienstzeittracker.databinding.ActivityMainBinding
+import io.github.chris1989sys.dienstzeittracker.friends.Cloud
+import io.github.chris1989sys.dienstzeittracker.friends.Friend
+import io.github.chris1989sys.dienstzeittracker.friends.FriendNotifications
+import io.github.chris1989sys.dienstzeittracker.friends.FriendsMath
+import io.github.chris1989sys.dienstzeittracker.friends.FriendsPrefs
+import io.github.chris1989sys.dienstzeittracker.friends.FriendsRepository
+import io.github.chris1989sys.dienstzeittracker.friends.PresenceSync
 import io.github.chris1989sys.dienstzeittracker.service.ShiftService
 import io.github.chris1989sys.dienstzeittracker.shiftRepository
 import io.github.chris1989sys.dienstzeittracker.update.UpdateChecker
 import io.github.chris1989sys.dienstzeittracker.util.OemSettings
 import io.github.chris1989sys.dienstzeittracker.util.SystemSettings
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -49,6 +59,12 @@ class MainActivity : AppCompatActivity() {
     private var downloadedApk: File? = null
     private var downloading = false
 
+    // Freunde im Dienst (nur aktiv, wenn angemeldet und eingerichtet)
+    private val friendsPrefs by lazy { FriendsPrefs(this) }
+    private var friendsActive = false
+    private var friendsList: List<Friend>? = null
+    private var updatingFriendsSwitch = false
+
     // Erster Start: erst Benachrichtigungen, direkt danach die Akku-Optimierung, dann ggf. Hersteller-Hinweis.
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { askBatteryExemption() }
@@ -63,11 +79,16 @@ class MainActivity : AppCompatActivity() {
         applySystemBarPadding(binding.root)
 
         binding.toolbar.setOnMenuItemClickListener { item ->
-            if (item.itemId == R.id.action_help) {
-                startActivity(Intent(this, HelpActivity::class.java))
-                true
-            } else {
-                false
+            when (item.itemId) {
+                R.id.action_help -> {
+                    startActivity(Intent(this, HelpActivity::class.java))
+                    true
+                }
+                R.id.action_friends -> {
+                    openFriends()
+                    true
+                }
+                else -> false
             }
         }
         binding.shiftButton.setOnClickListener { onShiftButton() }
@@ -77,8 +98,16 @@ class MainActivity : AppCompatActivity() {
         binding.updateCheckButton.setOnClickListener { checkForUpdate(manual = true) }
         binding.updateButton.setOnClickListener { onUpdateButton() }
         binding.versionText.text = getString(R.string.version_label, BuildConfig.VERSION_NAME)
+        binding.friendsButton.setOnClickListener { openFriends() }
+        binding.friendsVisibleSwitch.setOnCheckedChangeListener { _, checked ->
+            if (!updatingFriendsSwitch) {
+                friendsPrefs.visible = checked
+                PresenceSync.request(this)
+            }
+        }
 
         observeShift()
+        observeFriends()
 
         if (savedInstanceState == null) {
             runFirstStartSetup()
@@ -237,6 +266,104 @@ class MainActivity : AppCompatActivity() {
         binding.shiftButton.setText(if (running) R.string.shift_end else R.string.shift_start)
         binding.shiftButton.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, background))
         binding.shiftButton.setTextColor(ContextCompat.getColor(this, text))
+    }
+
+    // ------------------------------------------------------- Freunde im Dienst
+
+    private fun openFriends() = startActivity(Intent(this, FriendsActivity::class.java))
+
+    /**
+     * Karte "Freunde im Dienst". Ohne Anmeldung zeigt sie nur den Hinweis und den Knopf – dann
+     * wird auch keine Verbindung aufgebaut. Mit eingerichtetem Konto: Schalter "Für Freunde
+     * sichtbar" und wer gerade im Dienst ist (Verbindung nur, solange die Seite zu sehen ist).
+     */
+    private fun observeFriends() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                try {
+                    Cloud.authState().collectLatest { uid ->
+                        friendsList = null
+                        friendsActive = uid != null && friendsPrefs.registered
+                        renderFriends()
+                        if (uid == null) {
+                            PresenceSync.dropStrayRegistration(applicationContext)
+                            return@collectLatest
+                        }
+                        Cloud.acquire()
+                        try {
+                            if (!friendsActive) {
+                                // Angemeldet, aber auf diesem Handy nicht eingerichtet – etwa nach
+                                // dem Zurückspielen einer Sicherung auf ein neues Handy. Gibt es
+                                // das Konto schon, wird es übernommen; sonst bleibt es beim Hinweis.
+                                if (!adoptExistingAccount(uid)) return@collectLatest
+                                friendsActive = true
+                                renderFriends()
+                            }
+                            // Beim Öffnen der App nachziehen, falls ein Abgleich offen geblieben ist.
+                            PresenceSync.request(applicationContext)
+                            coroutineScope {
+                                launch {
+                                    FriendsRepository().observeFriends(uid).collect {
+                                        friendsList = it
+                                        renderFriends()
+                                    }
+                                }
+                                // Ein Dienst läuft nach 10 Stunden ab, auch ohne neue Daten.
+                                while (true) {
+                                    delay(30_000)
+                                    renderFriends()
+                                }
+                            }
+                        } finally {
+                            Cloud.release()
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Die Freunde-Karte darf die Startseite nie stören.
+                    Log.w("MainActivity", "Freunde konnten nicht geladen werden", e)
+                }
+            }
+        }
+    }
+
+    /** Übernimmt ein schon bestehendes Konto auf dieses Handy. false = keines da oder kein Netz. */
+    private suspend fun adoptExistingAccount(uid: String): Boolean = try {
+        val account = FriendsRepository().loadAccount(uid)
+        if (account.complete) {
+            friendsPrefs.adopt(uid, visible = account.visible ?: true, notify = account.notify)
+            FriendNotifications.createChannel(this)
+        }
+        account.complete
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("MainActivity", "Konto konnte nicht geladen werden", e)
+        false
+    }
+
+    private fun renderFriends() {
+        updatingFriendsSwitch = true
+        binding.friendsVisibleSwitch.isVisible = friendsActive
+        binding.friendsVisibleSwitch.isChecked = friendsPrefs.visible
+        updatingFriendsSwitch = false
+        binding.friendsButton.setText(if (friendsActive) R.string.friends_card_button else R.string.friends_card_button_setup)
+        binding.friendsSummary.text = friendsSummary()
+    }
+
+    private fun friendsSummary(): String {
+        if (!friendsActive) return getString(R.string.friends_card_intro)
+        val list = friendsList ?: return getString(R.string.friends_summary_loading)
+        if (list.isEmpty()) return getString(R.string.friends_summary_none)
+        val now = System.currentTimeMillis()
+        val names = FriendsMath.sortForDisplay(list, now, { it.since }, { it.name })
+            .filter { FriendsMath.isOnDuty(it.since, now) }
+            .map { it.name ?: getString(R.string.friends_unknown_name) }
+        if (names.isEmpty()) return getString(R.string.friends_summary_nobody)
+        val shown = names.take(3).joinToString(", ")
+        val text = if (names.size > 3) getString(R.string.friends_summary_more, shown, names.size - 3) else shown
+        return getString(R.string.friends_summary_on_duty, text)
     }
 
     // ------------------------------------------------------------ Erster Start

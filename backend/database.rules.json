@@ -1,0 +1,121 @@
+{
+  /*
+   * Sicherheitsregeln der Funktion "Freunde im Dienst" (Firebase Realtime Database).
+   * Beschreibung des Datenmodells: ../docs/FREUNDE-BACKEND.md
+   * Tests: npm test (Ordner backend/test)
+   *
+   * Grundsatz: Auf der obersten Ebene ist nichts erlaubt. Gelesen wird immer nur ein einzelner,
+   * benannter Eintrag - es gibt keinen Pfad, der alle Nutzer, Codes oder Status auf einmal liefert.
+   * "root" = Stand vor dem Schreiben, "newData" = Stand danach (auch ueber mehrere Pfade hinweg).
+   */
+  "rules": {
+
+    /* Private Einstellungen eines Nutzers - nur er selbst. */
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        /* Der Freundescode darf nur zusammen mit seinem Eintrag unter /codes verschwinden. */
+        ".write": "auth != null && auth.uid === $uid && (!data.child('code').exists() || newData.child('code').val() === data.child('code').val() || !newData.parent().parent().child('codes').child(data.child('code').val()).exists())",
+        "code": {
+          /* Einmal vergeben, danach unveraenderlich; muss zum Eintrag unter /codes passen. */
+          ".validate": "newData.isString() && newData.val().matches(/^[1-9][0-9]{5}$/) && (data.val() === newData.val() || (!data.exists() && newData.parent().parent().parent().child('codes').child(newData.val()).val() === auth.uid))"
+        },
+        "notify": {
+          ".validate": "newData.isString() && (newData.val() === 'off' || newData.val() === 'always' || newData.val() === 'onDuty')"
+        },
+        "visible": {
+          ".validate": "newData.isBoolean()"
+        },
+        /* Geraete fuer Benachrichtigungen. Schluessel = Installations-Kennung (FID) des Geraets bei Firebase. */
+        "devices": {
+          "$fid": {
+            ".validate": "$fid.length <= 64 && $fid.matches(/^[A-Za-z0-9_-]+$/) && newData.hasChildren(['platform'])",
+            "platform": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
+            "updatedAt": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
+          }
+        },
+        "outgoing": {
+          "$code": { ".validate": "$code.matches(/^[1-9][0-9]{5}$/) && newData.isNumber()" }
+        },
+        "$other": { ".validate": false }
+      }
+    },
+
+    /*
+     * Freundescode -> Nutzer. Fuer Apps NICHT lesbar: Die Regeln unten pruefen nur, ob es einen
+     * Code gibt. Anlegen nur fuer sich selbst, nur wenn man noch keinen hat; loeschen nur der
+     * Inhaber, nur zusammen mit /users/<uid>/code und nur bei leerem Anfragen-Eingang.
+     */
+    "codes": {
+      "$code": {
+        ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid && !root.child('users').child(auth.uid).child('code').exists() && newData.parent().parent().child('users').child(auth.uid).child('code').val() === $code) || (data.val() === auth.uid && !newData.exists() && !newData.parent().parent().child('users').child(auth.uid).child('code').exists() && !newData.parent().parent().child('requests').child($code).exists()))",
+        ".validate": "$code.matches(/^[1-9][0-9]{5}$/) && newData.isString()"
+      }
+    },
+
+    /* Anzeigename - lesbar fuer den Nutzer selbst und fuer bestaetigte Freunde. */
+    "profiles": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || (root.child('friends').child($uid).child(auth.uid).val() === true && root.child('friends').child(auth.uid).child($uid).val() === true))",
+        ".write": "auth != null && auth.uid === $uid",
+        "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 30" },
+        "$other": { ".validate": false }
+      }
+    },
+
+    /*
+     * Dienststatus. Der Eintrag existiert nur, solange der Nutzer im Dienst UND fuer Freunde
+     * sichtbar ist. Schreiben: nur der Nutzer selbst. Lesen: er selbst und bestaetigte Freunde.
+     * "since" = Dienstbeginn (ms seit 1970), hoechstens 10 Stunden alt (+ 15 Min Uhren-Toleranz).
+     */
+    "status": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || (root.child('friends').child($uid).child(auth.uid).val() === true && root.child('friends').child(auth.uid).child($uid).val() === true))",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['state', 'since'])",
+        "state": { ".validate": "newData.val() === 'onDuty'" },
+        "since": { ".validate": "newData.isNumber() && newData.val() <= now + 900000 && newData.val() > now - 36900000" },
+        "$other": { ".validate": false }
+      }
+    },
+
+    /*
+     * Freundschaftsanfragen, abgelegt unter dem Code des Empfaengers. Der Absender erfaehrt
+     * dabei nicht, wem der Code gehoert. Lesen: der Inhaber des Codes (ganzer Eingang) und der
+     * Absender (nur seine eigene Anfrage).
+     */
+    "requests": {
+      "$code": {
+        ".read": "auth != null && root.child('codes').child($code).val() === auth.uid",
+        /* Der Inhaber darf seinen ganzen Eingang leeren (z. B. beim Loeschen des Kontos). */
+        ".write": "auth != null && !newData.exists() && root.child('codes').child($code).val() === auth.uid",
+        "$from": {
+          ".read": "auth != null && auth.uid === $from",
+          ".write": "auth != null && ((auth.uid === $from && newData.exists() && root.child('codes').child($code).exists() && root.child('codes').child($code).val() !== auth.uid && !root.child('friends').child(auth.uid).child(root.child('codes').child($code).val()).exists()) || (!newData.exists() && (auth.uid === $from || root.child('codes').child($code).val() === auth.uid)))",
+          ".validate": "newData.hasChildren(['name', 'code', 'ts'])",
+          "name": { ".validate": "newData.isString() && newData.val() === root.child('profiles').child(auth.uid).child('name').val()" },
+          "code": { ".validate": "newData.isString() && newData.val() === root.child('users').child(auth.uid).child('code').val()" },
+          "ts": { ".validate": "newData.val() === now" },
+          "$other": { ".validate": false }
+        }
+      }
+    },
+
+    /*
+     * Bestaetigte Freundschaften, immer in beide Richtungen. Anlegen kann sie nur, wer eine an
+     * seinen eigenen Code gerichtete Anfrage des anderen annimmt - und nur beide Richtungen
+     * zugleich. Aufloesen kann jede der beiden Seiten, ebenfalls nur beide Richtungen zugleich.
+     */
+    "friends": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$fid": {
+          ".write": "auth != null && $uid !== $fid && ((newData.val() === true && !data.exists() && newData.parent().parent().child($fid).child($uid).val() === true && ((auth.uid === $uid && root.child('requests').child(root.child('users').child(auth.uid).child('code').val()).child($fid).exists()) || (auth.uid === $fid && root.child('requests').child(root.child('users').child(auth.uid).child('code').val()).child($uid).exists()))) || (!newData.exists() && (auth.uid === $uid || auth.uid === $fid) && !newData.parent().parent().child($fid).child($uid).exists()))"
+        }
+      }
+    }
+
+    /* /pushState (Merkliste des Push-Dienstes) hat bewusst keine Regel: fuer Apps gesperrt. */
+  }
+}

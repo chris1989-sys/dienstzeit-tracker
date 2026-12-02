@@ -7,6 +7,8 @@
 
     <color name="stop_red">#C62828</color>
     <color name="on_stop_red">#FFFFFF</color>
+    <!-- Rote Schrift für "Konto löschen" (hell / dunkel jeweils gut lesbar) -->
+    <color name="danger_text">#B71C1C</color>
 
     <!-- Fortschrittsbalken: normal und ab 100 % (Überstunden) -->
     <color name="progress_normal">#2E7D32</color>

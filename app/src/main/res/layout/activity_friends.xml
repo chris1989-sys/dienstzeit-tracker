@@ -1,0 +1,559 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="?attr/actionBarSize"
+        app:navigationContentDescription="@string/action_back"
+        app:navigationIcon="@drawable/ic_back"
+        app:title="@string/friends_title" />
+
+    <ScrollView
+        android:id="@+id/scroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="16dp">
+
+            <!-- ============ Nicht angemeldet ============ -->
+            <LinearLayout
+                android:id="@+id/signedOutGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <com.google.android.material.card.MaterialCardView style="@style/HelpCard">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            style="@style/HelpTitle"
+                            android:text="@string/friends_intro_title" />
+
+                        <TextView
+                            style="@style/HelpText"
+                            android:text="@string/friends_intro_text" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/loginButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="56dp"
+                            android:layout_marginTop="14dp"
+                            android:text="@string/friends_login_button" />
+
+                        <com.google.android.material.progressindicator.LinearProgressIndicator
+                            android:id="@+id/loginProgress"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:indeterminate="true"
+                            android:visibility="gone" />
+
+                        <TextView
+                            style="@style/FriendsSmallText"
+                            android:text="@string/friends_login_scope" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView style="@style/HelpCard">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            style="@style/HelpTitle"
+                            android:text="@string/friends_android_only_title" />
+
+                        <TextView
+                            style="@style/HelpText"
+                            android:text="@string/friends_android_only_text" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView style="@style/HelpCard">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            style="@style/HelpTitle"
+                            android:text="@string/friends_privacy_title" />
+
+                        <TextView
+                            style="@style/HelpText"
+                            android:text="@string/friends_privacy_text" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+            </LinearLayout>
+
+            <!-- ============ Laden / Abmelden läuft ============ -->
+            <LinearLayout
+                android:id="@+id/loadingGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:paddingTop="48dp"
+                android:visibility="gone">
+
+                <com.google.android.material.progressindicator.CircularProgressIndicator
+                    android:id="@+id/loadingProgress"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:indeterminate="true" />
+
+                <TextView
+                    android:id="@+id/loadingText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:gravity="center_horizontal"
+                    android:text="@string/friends_loading"
+                    android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/retryButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="@string/friends_retry"
+                    android:visibility="gone" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/loadingSignOut"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/friends_sign_out"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <!-- ============ Angemeldet, Konto noch nicht eingerichtet ============ -->
+            <LinearLayout
+                android:id="@+id/setupGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <com.google.android.material.card.MaterialCardView style="@style/HelpCard">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            style="@style/HelpTitle"
+                            android:text="@string/friends_setup_title" />
+
+                        <TextView
+                            style="@style/HelpText"
+                            android:text="@string/friends_setup_text" />
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/setupNameLayout"
+                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:hint="@string/friends_name_hint"
+                            app:counterEnabled="true"
+                            app:counterMaxLength="30">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/setupName"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:imeOptions="actionDone"
+                                android:inputType="textPersonName|textCapWords"
+                                android:maxLength="30"
+                                android:maxLines="1" />
+                        </com.google.android.material.textfield.TextInputLayout>
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/setupVisible"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:checked="true"
+                            android:minHeight="48dp"
+                            android:text="@string/friends_visible_switch"
+                            android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+                        <TextView
+                            style="@style/FriendsSmallText"
+                            android:layout_marginTop="0dp"
+                            android:text="@string/friends_visible_hint" />
+
+                        <TextView
+                            style="@style/HelpTitle"
+                            android:layout_marginTop="16dp"
+                            android:text="@string/friends_notify_title" />
+
+                        <TextView
+                            style="@style/HelpText"
+                            android:text="@string/friends_notify_question" />
+
+                        <RadioGroup
+                            android:id="@+id/setupNotifyGroup"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:checkedButton="@+id/setupNotifyAlways">
+
+                            <com.google.android.material.radiobutton.MaterialRadioButton
+                                android:id="@+id/setupNotifyAlways"
+                                style="@style/FriendsChoice"
+                                android:text="@string/friends_notify_always" />
+
+                            <com.google.android.material.radiobutton.MaterialRadioButton
+                                android:id="@+id/setupNotifyOnDuty"
+                                style="@style/FriendsChoice"
+                                android:text="@string/friends_notify_on_duty" />
+
+                            <com.google.android.material.radiobutton.MaterialRadioButton
+                                android:id="@+id/setupNotifyOff"
+                                style="@style/FriendsChoice"
+                                android:text="@string/friends_notify_off" />
+                        </RadioGroup>
+
+                        <TextView
+                            style="@style/FriendsSmallText"
+                            android:text="@string/friends_notify_android_only" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/setupDone"
+                            android:layout_width="match_parent"
+                            android:layout_height="56dp"
+                            android:layout_marginTop="14dp"
+                            android:text="@string/friends_setup_done" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/setupSignOut"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/friends_sign_out" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/setupDelete"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/friends_delete"
+                    android:textColor="@color/danger_text" />
+            </LinearLayout>
+
+            <!-- ============ Angemeldet und eingerichtet ============ -->
+            <LinearLayout
+                android:id="@+id/mainGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/offlineText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:gravity="center_horizontal"
+                    android:text="@string/friends_offline_banner"
+                    android:textAppearance="?attr/textAppearanceBodyMedium"
+                    android:textColor="@color/progress_over"
+                    android:visibility="gone" />
+
+                <!-- Eigenes Profil -->
+                <com.google.android.material.card.MaterialCardView style="@style/HelpCard">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_horizontal"
+                            android:text="@string/friends_code_label"
+                            android:textAppearance="?attr/textAppearanceTitleMedium" />
+
+                        <TextView
+                            android:id="@+id/codeText"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_horizontal"
+                            android:letterSpacing="0.08"
+                            android:padding="4dp"
+                            android:textAppearance="?attr/textAppearanceDisplaySmall"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            style="@style/FriendsSmallText"
+                            android:layout_marginTop="2dp"
+                            android:gravity="center_horizontal"
+                            android:text="@string/friends_code_hint" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/shareButton"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="@string/friends_code_share" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/nameText"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/nameEdit"
+                                style="@style/Widget.Material3.Button.TextButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:text="@string/friends_name_edit" />
+                        </LinearLayout>
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/visibleSwitch"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:text="@string/friends_visible_switch"
+                            android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+                        <TextView
+                            android:id="@+id/ownStatusText"
+                            style="@style/FriendsSmallText"
+                            android:layout_marginTop="0dp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Anfragen an mich -->
+                <TextView
+                    android:id="@+id/incomingTitle"
+                    style="@style/FriendsSection"
+                    android:text="@string/friends_incoming_title"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/incomingList"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+
+                <!-- Freunde -->
+                <TextView
+                    style="@style/FriendsSection"
+                    android:text="@string/friends_list_title" />
+
+                <TextView
+                    android:id="@+id/friendsEmpty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:text="@string/friends_list_empty"
+                    android:textAppearance="?attr/textAppearanceBodyMedium"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/friendsList"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="4dp"
+                    android:orientation="vertical" />
+
+                <!-- Freund hinzufügen -->
+                <com.google.android.material.card.MaterialCardView style="@style/HelpCard">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            style="@style/HelpTitle"
+                            android:text="@string/friends_add_title" />
+
+                        <TextView
+                            style="@style/HelpText"
+                            android:text="@string/friends_add_text" />
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/addCodeLayout"
+                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:hint="@string/friends_add_hint">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/addCode"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:digits="0123456789 "
+                                android:imeOptions="actionSend"
+                                android:inputType="number"
+                                android:maxLength="7"
+                                android:maxLines="1" />
+                        </com.google.android.material.textfield.TextInputLayout>
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/addButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="@string/friends_add_button" />
+
+                        <LinearLayout
+                            android:id="@+id/outgoingList"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Benachrichtigungen -->
+                <com.google.android.material.card.MaterialCardView style="@style/HelpCard">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            style="@style/HelpTitle"
+                            android:text="@string/friends_notify_title" />
+
+                        <TextView
+                            style="@style/HelpText"
+                            android:text="@string/friends_notify_question" />
+
+                        <RadioGroup
+                            android:id="@+id/notifyGroup"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp">
+
+                            <com.google.android.material.radiobutton.MaterialRadioButton
+                                android:id="@+id/notifyAlways"
+                                style="@style/FriendsChoice"
+                                android:text="@string/friends_notify_always" />
+
+                            <com.google.android.material.radiobutton.MaterialRadioButton
+                                android:id="@+id/notifyOnDuty"
+                                style="@style/FriendsChoice"
+                                android:text="@string/friends_notify_on_duty" />
+
+                            <com.google.android.material.radiobutton.MaterialRadioButton
+                                android:id="@+id/notifyOff"
+                                style="@style/FriendsChoice"
+                                android:text="@string/friends_notify_off" />
+                        </RadioGroup>
+
+                        <TextView
+                            style="@style/FriendsSmallText"
+                            android:text="@string/friends_notify_android_only" />
+
+                        <TextView
+                            android:id="@+id/notifyBlockedText"
+                            style="@style/HelpText"
+                            android:layout_marginTop="10dp"
+                            android:text="@string/friends_notify_blocked"
+                            android:textColor="@color/progress_over"
+                            android:visibility="gone" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/notifySettingsButton"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="@string/friends_notify_settings"
+                            android:visibility="gone" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Datenschutz und Konto -->
+                <com.google.android.material.card.MaterialCardView style="@style/HelpCard">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            style="@style/HelpTitle"
+                            android:text="@string/friends_account_title" />
+
+                        <TextView
+                            style="@style/HelpText"
+                            android:text="@string/friends_privacy_text" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/signOutButton"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:text="@string/friends_sign_out" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/deleteButton"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/friends_delete"
+                            android:textColor="@color/danger_text" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

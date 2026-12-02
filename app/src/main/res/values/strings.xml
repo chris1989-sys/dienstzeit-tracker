@@ -82,7 +82,7 @@
     <!-- Hilfe -->
     <string name="help_title">Hilfe</string>
     <string name="help_notif_title">Benachrichtigungen kommen nicht?</string>
-    <string name="help_notif_text">Prüfe, ob Benachrichtigungen für die App erlaubt sind – auch die beiden Kategorien „Laufender Dienst“ und „Hinweise zur Schicht“.</string>
+    <string name="help_notif_text">Prüfe, ob Benachrichtigungen für die App erlaubt sind – auch die Kategorien „Laufender Dienst“ und „Hinweise zur Schicht“ sowie, falls du die Freunde-Funktion nutzt, „Freunde im Dienst“.</string>
     <string name="help_notif_button">Benachrichtigungs-Einstellungen öffnen</string>
     <string name="help_dnd_title">„Nicht stören“ eingeschaltet?</string>
     <string name="help_dnd_text">Im Modus „Nicht stören“ (auch Ruhe- oder Schlafmodus) kommen Hinweise stumm oder gar nicht an. Schalte ihn während der Schicht aus oder erlaube dort eine Ausnahme für diese App.</string>
@@ -96,4 +96,130 @@
     <string name="help_oem_fallback">Keine besondere Hersteller-Seite gefunden – die App-Einstellungen wurden geöffnet.</string>
     <string name="help_update_title">Update lässt sich nicht installieren?</string>
     <string name="help_update_text">Beim ersten Update fragt Android, ob diese App andere Apps installieren darf. Erlaube das einmal und tippe danach auf „Aktualisieren“. Deine Historie bleibt dabei erhalten.</string>
+    <string name="help_friends_title">Freunde im Dienst</string>
+    <string name="help_friends_text">Unter „Freunde“ kannst du dich freiwillig anmelden und dich über einen Freundescode mit anderen verbinden. Bestätigte Freunde sehen gegenseitig, wer gerade im Dienst ist. Mit dem Schalter „Für Freunde sichtbar“ bestimmst du jederzeit selbst, ob dein Dienst angezeigt wird.\n\nWichtig: Die Funktion und ihre Benachrichtigungen gibt es derzeit nur für Android, nicht für das iPhone.</string>
+    <string name="help_friends_button">Freunde öffnen</string>
+
+    <!-- Freunde im Dienst: allgemein -->
+    <string name="action_friends">Freunde</string>
+    <string name="friends_title">Freunde im Dienst</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="ok">OK</string>
+
+    <!-- Freunde im Dienst: Karte auf der Startseite -->
+    <string name="friends_card_title">Freunde im Dienst</string>
+    <string name="friends_visible_switch">Für Freunde sichtbar</string>
+    <string name="friends_card_intro">Sieh, welche Freunde gerade im Dienst sind – und zeig ihnen, wenn du es bist.</string>
+    <string name="friends_card_button_setup">Einrichten</string>
+    <string name="friends_card_button">Freunde anzeigen</string>
+    <string name="friends_summary_loading">Freunde werden geladen …</string>
+    <string name="friends_summary_none">Noch keine Freunde hinzugefügt.</string>
+    <string name="friends_summary_nobody">Gerade ist kein Freund im Dienst.</string>
+    <string name="friends_summary_on_duty">Im Dienst: %1$s</string>
+    <string name="friends_summary_more">%1$s und %2$d weitere</string>
+
+    <!-- Freunde im Dienst: vor der Anmeldung -->
+    <string name="friends_intro_title">Sieh, wer gerade im Dienst ist</string>
+    <string name="friends_intro_text">Verbinde dich über einen Freundescode mit Kolleginnen und Kollegen. Bestätigte Freunde sehen gegenseitig, wer gerade im Dienst ist – auf Wunsch mit Benachrichtigung. Die Funktion ist freiwillig: Ohne Anmeldung bleibt alles wie bisher nur auf deinem Handy.</string>
+    <string name="friends_login_button">Mit Google anmelden</string>
+    <string name="friends_login_scope">Bei der Anmeldung wird nur eine anonyme Kennnummer deines Google-Kontos abgefragt – keine E-Mail-Adresse, kein Name, kein Profilbild.</string>
+    <string name="friends_login_failed_title">Anmeldung nicht möglich</string>
+    <string name="friends_login_failed">Die Anmeldung mit Google hat nicht geklappt. Bitte prüfe die Internetverbindung und versuche es noch einmal.\n\nTechnischer Hinweis: %1$s</string>
+    <string name="friends_login_no_network">Keine Internetverbindung. Bitte später noch einmal versuchen.</string>
+    <string name="friends_reauth_mismatch">Bitte bestätige mit demselben Google-Konto, mit dem du angemeldet bist.</string>
+    <string name="friends_privacy_title">Datenschutz</string>
+    <string name="friends_privacy_text">Gespeichert wird nur, was die Funktion braucht:\n• dein Freundescode, verknüpft mit einer anonymen Kennnummer deines Google-Kontos\n• dein Anzeigename\n• deine Freundschaften und offenen Anfragen\n• dein Status „im Dienst“ mit Dienstbeginn – nur solange du im Dienst und für Freunde sichtbar bist\n• für Benachrichtigungen eine Geräte-Kennung dieses Handys und deine Benachrichtigungs-Einstellung\n\nNamen und Status sehen ausschließlich bestätigte Freunde. Deine Historie mit Zeiten und Pannen verlässt dein Handy nicht. Die Daten liegen in einer Datenbank des App-Herausgebers bei Google Firebase (Standort EU, Belgien); Anmeldung und Zustellung der Benachrichtigungen laufen über Google-Dienste. Mit „Konto löschen“ wird alles wieder entfernt.</string>
+    <string name="friends_android_only_title">Derzeit nur für Android</string>
+    <string name="friends_android_only_text">„Freunde im Dienst“ gibt es aktuell nur in dieser Android-App. Auf dem iPhone funktioniert es noch nicht – auch die Benachrichtigungen kommen derzeit nur auf Android-Handys an.</string>
+
+    <!-- Freunde im Dienst: Einrichtung -->
+    <string name="friends_setup_title">Fast fertig</string>
+    <string name="friends_setup_text">Wähle einen Namen, unter dem dich deine Freunde sehen. Du kannst ihn später jederzeit ändern.</string>
+    <string name="friends_name_hint">Anzeigename</string>
+    <string name="friends_name_error">Bitte gib einen Namen ein (höchstens 30 Zeichen).</string>
+    <string name="friends_visible_hint">Ist der Schalter an, sehen bestätigte Freunde, wenn du im Dienst bist. Du kannst ihn jederzeit umlegen – auch mitten im Dienst.</string>
+    <string name="friends_notify_title">Benachrichtigungen</string>
+    <string name="friends_notify_question">Melden, wenn ein Freund in den Dienst geht:</string>
+    <string name="friends_notify_always">Immer</string>
+    <string name="friends_notify_on_duty">Nur wenn ich selbst im Dienst bin</string>
+    <string name="friends_notify_off">Aus</string>
+    <string name="friends_notify_android_only">Benachrichtigungen gibt es derzeit nur auf Android-Handys, nicht auf dem iPhone.</string>
+    <string name="friends_notify_blocked">Benachrichtigungen sind für diese App ausgeschaltet – so kommt keine Meldung an.</string>
+    <string name="friends_notify_settings">Benachrichtigungen einschalten</string>
+    <string name="friends_setup_done">Fertig</string>
+
+    <!-- Freunde im Dienst: Laden und Verbindung -->
+    <string name="friends_loading">Daten werden geladen …</string>
+    <string name="friends_connecting">Verbindung wird aufgebaut …</string>
+    <string name="friends_connecting_slow">Noch keine Verbindung. Bitte Internetverbindung prüfen – sobald du wieder online bist, geht es hier von selbst weiter.</string>
+    <string name="friends_load_failed">Die Daten konnten nicht geladen werden.</string>
+    <string name="friends_retry">Erneut versuchen</string>
+    <string name="friends_wait">Einen Moment …</string>
+    <string name="friends_offline">Keine Verbindung zum Server. Bitte Internetverbindung prüfen.</string>
+    <string name="friends_offline_banner">Keine Verbindung – die Anzeige ist vielleicht nicht aktuell.</string>
+    <string name="friends_write_failed">Das hat nicht geklappt. Bitte noch einmal versuchen.</string>
+
+    <!-- Freunde im Dienst: eigenes Profil -->
+    <string name="friends_code_label">Dein Freundescode</string>
+    <string name="friends_code_hint">Gib diesen Code an Freunde weiter. Nur wer ihn kennt, kann dir eine Anfrage schicken.</string>
+    <string name="friends_code_share">Code teilen</string>
+    <string name="friends_code_share_text">Mein Freundescode im Dienstzeit Tracker: %1$s</string>
+    <string name="friends_code_copied">Code kopiert</string>
+    <string name="friends_name_label">Angezeigt als: %1$s</string>
+    <string name="friends_name_edit">Ändern</string>
+    <string name="friends_name_dialog_title">Anzeigename ändern</string>
+    <string name="friends_save">Speichern</string>
+    <string name="friends_own_idle_visible">Sobald du im Dienst bist, sehen dich deine Freunde.</string>
+    <string name="friends_own_idle_hidden">Freunde sehen nicht, wenn du im Dienst bist.</string>
+    <string name="friends_own_duty_visible">Freunde sehen dich im Dienst seit %1$s Uhr.</string>
+    <string name="friends_own_duty_pending">Du bist im Dienst – dein Status wird übertragen …</string>
+    <string name="friends_own_duty_hidden">Du bist im Dienst, aber für Freunde unsichtbar.</string>
+
+    <!-- Freunde im Dienst: Anfragen und Freundesliste -->
+    <string name="friends_incoming_title">Anfragen an dich</string>
+    <string name="friends_incoming_text">%1$s möchte dein Freund sein</string>
+    <string name="friends_incoming_code">Freundescode %1$s</string>
+    <string name="friends_accept">Annehmen</string>
+    <string name="friends_decline">Ablehnen</string>
+    <string name="friends_accepted">Ihr seid jetzt befreundet: %1$s</string>
+    <string name="friends_list_title">Deine Freunde</string>
+    <string name="friends_list_empty">Noch keine Freunde. Gib deinen Code weiter oder trage unten den Code eines Freundes ein.</string>
+    <string name="friends_status_on_duty">Im Dienst seit %1$s Uhr</string>
+    <string name="friends_status_off_duty">Nicht im Dienst</string>
+    <string name="friends_unknown_name">Unbekannt</string>
+    <string name="friends_remove">Freund entfernen</string>
+    <string name="friends_remove_title">%1$s entfernen?</string>
+    <string name="friends_remove_text">Ihr seht dann gegenseitig nicht mehr, wann der andere im Dienst ist.</string>
+    <string name="friends_remove_confirm">Entfernen</string>
+    <string name="friends_add_title">Freund hinzufügen</string>
+    <string name="friends_add_text">Trage den sechsstelligen Code deines Freundes ein. Erst wenn er die Anfrage bestätigt, seht ihr euch gegenseitig.</string>
+    <string name="friends_add_hint">Freundescode</string>
+    <string name="friends_add_button">Anfrage senden</string>
+    <string name="friends_code_invalid">Ein Freundescode hat sechs Ziffern.</string>
+    <string name="friends_code_own">Das ist dein eigener Code.</string>
+    <string name="friends_code_pending">An diesen Code hast du schon eine Anfrage geschickt.</string>
+    <string name="friends_request_sent">Anfrage gesendet. Dein Freund muss sie noch bestätigen.</string>
+    <string name="friends_request_rejected">Diesen Code gibt es nicht – oder ihr seid schon befreundet.</string>
+    <string name="friends_outgoing_text">Anfrage an %1$s – wartet auf Bestätigung</string>
+    <string name="friends_outgoing_cancel">Zurückziehen</string>
+
+    <!-- Freunde im Dienst: Konto -->
+    <string name="friends_account_title">Datenschutz und Konto</string>
+    <string name="friends_sign_out">Abmelden</string>
+    <string name="friends_sign_out_title">Abmelden?</string>
+    <string name="friends_sign_out_text">Dieses Handy wird abgemeldet: Freunde sehen deinen Dienst nicht mehr und du bekommst hier keine Benachrichtigungen. Dein Konto und deine Freunde bleiben erhalten.</string>
+    <string name="friends_sign_out_offline">Zum Abmelden wird eine Internetverbindung gebraucht.</string>
+    <string name="friends_delete">Konto löschen</string>
+    <string name="friends_delete_title">Konto endgültig löschen?</string>
+    <string name="friends_delete_text">Gelöscht werden dein Freundescode, dein Anzeigename, dein Status, alle Freundschaften und Anfragen sowie die Verknüpfung mit deinem Google-Konto. Bei deinen Freunden verschwindest du aus der Liste. Deine Schichten und die Historie auf diesem Handy bleiben erhalten.</string>
+    <string name="friends_delete_confirm">Endgültig löschen</string>
+    <string name="friends_delete_done">Dein Konto wurde gelöscht.</string>
+    <string name="friends_delete_failed">Das Konto konnte nicht vollständig gelöscht werden. Bitte Internetverbindung prüfen und noch einmal versuchen.</string>
+
+    <!-- Freunde im Dienst: Benachrichtigung -->
+    <string name="channel_friends_name">Freunde im Dienst</string>
+    <string name="channel_friends_desc">Meldung, wenn ein Freund in den Dienst geht</string>
+    <string name="friends_notif_title">%1$s ist im Dienst</string>
+    <string name="friends_notif_title_unknown">Ein Freund ist im Dienst</string>
+    <string name="friends_notif_text">Dienstbeginn %1$s Uhr</string>
 </resources>

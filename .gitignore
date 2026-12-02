@@ -15,6 +15,13 @@ captures/
 .cxx/
 .externalNativeBuild/
 
+# Backend (Regel-Tests, Push-Dienst)
+node_modules/
+.firebase/
+firebase-debug.log
+database-debug.log
+*-debug.log
+
 # Signatur-Schlüssel und Zugangsdaten gehören NIE ins Repository.
 # (Sie liegen ohnehin außerhalb des Projektordners, das hier ist nur das Sicherheitsnetz.)
 *.jks
@@ -23,3 +30,11 @@ captures/
 *.pfx
 keystore.properties
 signing.properties
+
+# Dienstkonto-Schlüssel (Verwaltungszugriff auf Firebase) – liegen nur auf dem Server des
+# Push-Dienstes. app/google-services.json ist dagegen die öffentliche Client-Konfiguration
+# und gehört ins Repository.
+*serviceaccount*.json
+*service-account*.json
+*-firebase-adminsdk-*.json
+.env

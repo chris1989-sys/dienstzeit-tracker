@@ -2,6 +2,11 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
+        android:id="@+id/action_friends"
+        android:icon="@drawable/ic_friends"
+        android:title="@string/action_friends"
+        app:showAsAction="always" />
+    <item
         android:id="@+id/action_help"
         android:icon="@drawable/ic_info"
         android:title="@string/action_help"

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android-Sicherung (bis Android 11). Gesichert wird wie bisher alles – außer dem, was nur für
+    genau dieses Handy gilt und auf einem anderen falsch wäre:
+      friends.xml                        lokale Merker der Funktion "Freunde im Dienst"
+                                         (Adresse für Benachrichtigungen, "schon übertragen")
+      com.google.firebase.messaging.xml  Schalter "bei Googles Push-Dienst registriert"
+      com.google.android.gms.appid.xml   Push-Registrierung dieses Handys
+    Nach dem Zurückspielen holt sich die App die Einstellungen frisch aus dem Konto.
+-->
+<full-backup-content>
+    <exclude
+        domain="sharedpref"
+        path="friends.xml" />
+    <exclude
+        domain="sharedpref"
+        path="com.google.firebase.messaging.xml" />
+    <exclude
+        domain="sharedpref"
+        path="com.google.android.gms.appid.xml" />
+</full-backup-content>

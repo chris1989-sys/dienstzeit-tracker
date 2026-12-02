@@ -8,13 +8,17 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-/** Hält den Inhalt aus Statusleiste, Navigationsleiste und Kamera-Aussparung heraus. */
-fun applySystemBarPadding(root: View) {
+/**
+ * Hält den Inhalt aus Statusleiste, Navigationsleiste und Kamera-Aussparung heraus.
+ * Mit [withKeyboard] weicht er zusätzlich der Bildschirmtastatur aus (Seiten mit Eingabefeldern).
+ */
+fun applySystemBarPadding(root: View, withKeyboard: Boolean = false) {
     ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
         val bars = insets.getInsets(
             WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
         )
-        view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+        val keyboard = if (withKeyboard) insets.getInsets(WindowInsetsCompat.Type.ime()).bottom else 0
+        view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, keyboard))
         WindowInsetsCompat.CONSUMED
     }
 }

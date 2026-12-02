@@ -1,0 +1,56 @@
+{
+  "project_info": {
+    "project_number": "163544678720",
+    "firebase_url": "https://dienstzeit-tracker-default-rtdb.europe-west1.firebasedatabase.app",
+    "project_id": "dienstzeit-tracker",
+    "storage_bucket": "dienstzeit-tracker.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:163544678720:android:7aeb00cbe1961a214f7aa5",
+        "android_client_info": {
+          "package_name": "io.github.chris1989sys.dienstzeittracker"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "163544678720-mp4bo3f1r1t4lsp2v5rkm92slp58n2ae.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "io.github.chris1989sys.dienstzeittracker",
+            "certificate_hash": "e62d7e2f00e513d717df4c4fe52ec2e31d3d94a1"
+          }
+        },
+        {
+          "client_id": "163544678720-qodrfhe1pro3kkkt6uj3hcdp506qom1i.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "io.github.chris1989sys.dienstzeittracker",
+            "certificate_hash": "837eb0001665416413c6b96cea2dbae6231ed02d"
+          }
+        },
+        {
+          "client_id": "163544678720-ihao03ohiv9giad9sprcn3icth7pfaek.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBR4s9TL7e06XjbYdm6t5mIOl0H8-DBEAw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "163544678720-ihao03ohiv9giad9sprcn3icth7pfaek.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

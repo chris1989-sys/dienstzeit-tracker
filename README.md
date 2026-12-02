@@ -2,8 +2,12 @@
 
 Kleine Android-App zur Erfassung der eigenen Dienstzeit: ein Knopf für Dienstbeginn und
 Dienstende, ein Fortschrittsbalken über die 8-Stunden-Schicht, ein Zähler „Pannen heute“ und
-eine Historie aller Schichten. Alles bleibt lokal auf dem Handy – es gibt kein Konto und
-keinen Server.
+eine Historie aller Schichten. Zeiten, Pannen und Historie bleiben lokal auf dem Handy – dafür
+braucht es kein Konto und keinen Server.
+
+Wer möchte, kann zusätzlich die Funktion **„Freunde im Dienst“** einschalten und sehen, welche
+Kolleginnen und Kollegen gerade im Dienst sind. Nur dafür gibt es eine Anmeldung und eine
+kleine Datenbank im Netz – siehe [Freunde im Dienst](#freunde-im-dienst).
 
 Privates Hilfswerkzeug, kein offizielles Angebot eines Arbeitgebers oder Verbands.
 
@@ -35,31 +39,74 @@ Spätere Versionen findet die App selbst („Update verfügbar“) und installie
   nicht geöffnet werden.
 - **Hilfe-Seite** mit direkten Sprüngen in die Benachrichtigungs- und Akku-Einstellungen.
 - **Update-Check** über die GitHub-Releases dieses Projekts.
+- **Freunde im Dienst** (freiwillig, derzeit nur Android): siehe nächster Abschnitt.
+
+## Freunde im Dienst
+
+Freiwillige Zusatzfunktion – ohne Anmeldung bleibt die App wie bisher und baut keine
+Verbindung zu der Datenbank auf.
+
+- **Anmeldung mit Google, so sparsam wie möglich:** Abgefragt wird nur eine anonyme Kennnummer
+  des Google-Kontos (Scope `openid`) – keine E-Mail-Adresse, kein Name, kein Profilbild.
+- **Freundescode:** Bei der ersten Anmeldung bekommt man einen zufälligen sechsstelligen Code
+  und wählt einen frei änderbaren Anzeigenamen.
+- **Freunde nur per Code und nur mit Bestätigung:** Man trägt den Code eines Freundes ein; erst
+  wenn er die Anfrage annimmt, sehen sich beide. Eine Suche nach Namen gibt es nicht.
+- **Schalter „Für Freunde sichtbar“:** unabhängig vom Dienst-Knopf. Nur wer im Dienst ist **und**
+  den Schalter an hat, erscheint bei seinen Freunden als „im Dienst seit …“. Bei Dienstende
+  und beim automatischen Dienstende nach 10 Stunden verschwindet der Status wieder.
+- **Benachrichtigung**, wenn ein Freund in den Dienst geht – wahlweise immer, nur wenn man
+  selbst im Dienst ist, oder gar nicht.
+- **Konto löschen** in der App entfernt alles: Code, Name, Status, Freundschaften, Anfragen
+  und die Verknüpfung mit dem Google-Konto.
+
+Gespeichert werden ausschließlich: Freundescode (verknüpft mit der Kennnummer des
+Google-Kontos), Anzeigename, Freundschaften und offene Anfragen, der Status „im Dienst“ mit
+Dienstbeginn (nur solange er gilt) sowie für Benachrichtigungen eine Geräte-Kennung und die
+gewählte Einstellung. Die Historie mit Zeiten und Pannen verlässt das Handy nicht.
+
+**Nur Android:** Die Funktion und ihre Benachrichtigungen gibt es derzeit nur in dieser
+Android-App, nicht auf dem iPhone. Das Backend ist aber so gebaut, dass später eine iOS- oder
+Web-App dieselben Daten benutzen kann – Datenmodell und Zugriffsregeln stehen in
+[`docs/FREUNDE-BACKEND.md`](docs/FREUNDE-BACKEND.md).
+
+Technik dahinter: Google Firebase (Anmeldung, Realtime Database in der EU, Cloud Messaging) im
+kostenlosen Tarif. Die Zugriffsregeln erlauben jedem nur das Schreiben eigener Daten und das
+Lesen des Status bestätigter Freunde; einen Zugriff, der alle Nutzer oder alle Status auf
+einmal liefert, gibt es nicht.
 
 ## Berechtigungen
 
 | Berechtigung | Wofür |
 | --- | --- |
-| Benachrichtigungen | Dauerbenachrichtigung und Hinweise |
+| Benachrichtigungen | Dauerbenachrichtigung, Hinweise und „Freund ist im Dienst“ |
 | Akku-Optimierung ignorieren | Damit Android die laufende Schicht nicht anhält |
 | Exakte Wecker | Pünktliche Hinweise und automatisches Dienstende |
 | Start nach Neustart | Laufende Schicht nach dem Hochfahren fortsetzen |
-| Internet | Nur für die Update-Suche und den Download neuer Versionen |
+| Internet | Update-Suche und Download neuer Versionen; nach freiwilliger Anmeldung „Freunde im Dienst“ |
 | Apps installieren | Heruntergeladenes Update an den Android-Installationsdialog übergeben |
+| Netzwerkstatus, Wachbleiben, Push-Nachrichten empfangen | Kommen mit „Freunde im Dienst“ dazu: Status nachtragen, sobald wieder Netz da ist, und Benachrichtigungen empfangen. Android fragt dafür nicht eigens nach. |
 
 ## Technik
 
 Kotlin, natives Android (minSdk 26, targetSdk 36), Material-Komponenten, Room (SQLite),
-Coroutines. Kein Tracking, keine Werbung, keine Dienste Dritter.
+Coroutines. Kein Tracking, keine Werbung. Dienste Dritter nur für die freiwillige Funktion
+„Freunde im Dienst“ (Google Firebase) – ohne Anmeldung wird nichts davon angesprochen.
 
 ```
 app/src/main/java/.../core      Schicht-Regeln, Datenzugriff, Wecker, Benachrichtigungen
 app/src/main/java/.../data      Room-Datenbank
 app/src/main/java/.../service   Vordergrund-Dienst
 app/src/main/java/.../receiver  Neustart- und Wecker-Empfänger
-app/src/main/java/.../ui        Startseite, Historie, Hilfe, Balken mit Auto
+app/src/main/java/.../ui        Startseite, Historie, Hilfe, Freunde, Balken mit Auto
 app/src/main/java/.../update    Update-Check über GitHub
+app/src/main/java/.../friends   Freunde im Dienst: Anmeldung, Datenbank-Zugriff, Abgleich, Push
+backend/                        Zugriffsregeln der Datenbank samt Tests, Push-Dienst
+docs/FREUNDE-BACKEND.md         Datenmodell, Regeln und Abläufe (plattformunabhängig)
 ```
+
+`app/google-services.json` enthält nur die öffentlichen Angaben, mit denen sich eine App beim
+Firebase-Projekt meldet. Verwaltungs-Zugangsdaten liegen nicht im Repository.
 
 ## Selbst bauen
 
@@ -69,6 +116,11 @@ Voraussetzungen: JDK 17 oder neuer (z. B. das von Android Studio) und das Androi
 ```
 gradlew.bat testDebugUnitTest assembleDebug
 ```
+
+Die Google-Anmeldung funktioniert nur in APKs, deren Signatur im Firebase-Projekt eingetragen
+ist (die offiziellen Veröffentlichungen). Zum Testen ohne Google-Konto hat allein der Debug-Bau
+einen Test-Zugang (`app/src/debug`), der sich mit einem selbst ausgestellten Token anmeldet; in
+der veröffentlichten App ist er nicht enthalten.
 
 ## Signatur und Veröffentlichung
 

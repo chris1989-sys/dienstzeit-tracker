@@ -3,6 +3,7 @@ package io.github.chris1989sys.dienstzeittracker.core
 import android.content.Context
 import io.github.chris1989sys.dienstzeittracker.data.Shift
 import io.github.chris1989sys.dienstzeittracker.data.ShiftDao
+import io.github.chris1989sys.dienstzeittracker.friends.PresenceSync
 import io.github.chris1989sys.dienstzeittracker.service.ShiftService
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
@@ -30,6 +31,7 @@ class ShiftRepository(context: Context, private val dao: ShiftDao) {
         Notifications.cancelEnded(app)
         Alarms.schedule(app, now)
         ShiftService.start(app)
+        PresenceSync.request(app) // Freunde im Dienst: Status setzen (nur wenn angemeldet und sichtbar)
         dao.getById(id)
     }
 
@@ -49,6 +51,7 @@ class ShiftRepository(context: Context, private val dao: ShiftDao) {
         Notifications.cancelEnded(app)
         Alarms.schedule(app, shift.startMillis)
         ShiftService.start(app)
+        PresenceSync.request(app) // Freunde im Dienst: Status wieder setzen
         true
     }
 
@@ -87,6 +90,7 @@ class ShiftRepository(context: Context, private val dao: ShiftDao) {
         dao.finish(shift.id, end, auto)
         Alarms.cancel(app)
         Notifications.cancelMilestones(app)
+        PresenceSync.request(app) // Freunde im Dienst: Status entfernen (auch beim automatischen Ende)
         // Der Hintergrund-Dienst beobachtet die Datenbank und beendet sich selbst.
         return dao.getById(shift.id)
     }
