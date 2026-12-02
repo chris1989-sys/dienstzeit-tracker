@@ -30,6 +30,19 @@
     <!-- Heruntergeladenes Update an den Android-Installationsdialog übergeben. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- Freunde im Dienst: Für die Google-Anmeldung muss die App herausfinden dürfen, welcher
+         Browser die Anmeldeseite als Reiter über der App anzeigen kann ("Custom Tabs"). -->
+    <queries>
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+    </queries>
+
     <application
         android:name=".App"
         android:allowBackup="true"
@@ -69,6 +82,22 @@
             android:exported="false"
             android:label="@string/friends_title"
             android:parentActivityName=".ui.MainActivity" />
+
+        <!-- Freunde im Dienst: Rücksprung aus dem Browser nach der Google-Anmeldung. Das Schema
+             gehört zum Anmelde-Zugang dieser App (siehe app/build.gradle.kts und GoogleLogin.kt). -->
+        <activity
+            android:name=".ui.LoginRedirectActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="${googleLoginScheme}" />
+            </intent-filter>
+        </activity>
 
         <!-- Freunde im Dienst: Push-Nachrichten "ein Freund ist in den Dienst gegangen". -->
         <service

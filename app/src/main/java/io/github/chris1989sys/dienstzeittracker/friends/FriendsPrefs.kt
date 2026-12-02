@@ -60,11 +60,6 @@ class FriendsPrefs(context: Context) {
         get() = prefs.getLong(KEY_UPLOADED_DEVICE_AT, 0L)
         set(value) = prefs.edit().putLong(KEY_UPLOADED_DEVICE_AT, value).apply()
 
-    /** Nach einem Abmelden beim nächsten Anmelden die Kontoauswahl von Google zeigen. */
-    var chooseAccountNext: Boolean
-        get() = prefs.getBoolean(KEY_CHOOSE_ACCOUNT, false)
-        set(value) = prefs.edit().putBoolean(KEY_CHOOSE_ACCOUNT, value).apply()
-
     /**
      * Einstellungen übernehmen, wie sie gerade in der Datenbank stehen (nach dem Einrichten
      * oder wenn sich jemand mit einem bestehenden Konto auf diesem Handy anmeldet).
@@ -86,8 +81,8 @@ class FriendsPrefs(context: Context) {
         prefs.edit().putLong(KEY_NOTIFIED_PREFIX + friendUid, since).apply()
 
     /** Alles vergessen, was zu einem Konto gehört (Abmelden / Konto löschen). */
-    fun clearAccount(chooseAccountNext: Boolean) {
-        prefs.edit().clear().putBoolean(KEY_CHOOSE_ACCOUNT, chooseAccountNext).apply()
+    fun clearAccount() {
+        prefs.edit().clear().apply()
     }
 
     private companion object {
@@ -100,7 +95,6 @@ class FriendsPrefs(context: Context) {
         const val KEY_PUSH_ID = "push_id"
         const val KEY_UPLOADED_DEVICE = "uploaded_device"
         const val KEY_UPLOADED_DEVICE_AT = "uploaded_device_at"
-        const val KEY_CHOOSE_ACCOUNT = "choose_account_next"
         const val KEY_NOTIFIED_PREFIX = "notified_"
     }
 }

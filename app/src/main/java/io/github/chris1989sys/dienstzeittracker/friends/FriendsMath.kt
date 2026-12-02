@@ -42,8 +42,16 @@ object FriendsMath {
 
     fun isValidName(name: String): Boolean = name.isNotEmpty() && name.length <= NAME_MAX
 
-    /** Angaben zur Person, die bei der Anmeldung nicht abgefragt werden – und nicht ankommen dürfen. */
-    private val personalClaimNames = listOf("email", "name", "given_name", "family_name", "picture")
+    /**
+     * Angaben zur Person, die bei der Anmeldung nicht abgefragt werden – und nicht ankommen dürfen:
+     * alles, was der Anmelde-Standard (OpenID Connect) über einen Menschen vorsieht, dazu "hd"
+     * (bei Google die Organisation eines Firmenkontos).
+     */
+    private val personalClaimNames = listOf(
+        "email", "name", "given_name", "family_name", "middle_name", "nickname", "preferred_username",
+        "picture", "profile", "website", "gender", "birthdate", "zoneinfo", "locale", "phone_number",
+        "address", "hd",
+    )
 
     /**
      * Prüft ein Google-ID-Token, bevor es an Firebase weitergegeben wird (Firebase speichert, was

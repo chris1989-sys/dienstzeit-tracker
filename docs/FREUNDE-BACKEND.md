@@ -39,33 +39,78 @@ Repository**, sondern nur auf dem Server des Push-Dienstes.
 
 Der Client holt bei Google ein **ID-Token**, für das ausschließlich der Scope `openid` angefragt
 wurde, und meldet sich damit bei Firebase Authentication an (`signInWithCredential` mit dem
-Google-Anbieter). Ein solches Token enthält nur die Kennnummer des Google-Kontos (Claim `sub`).
-Firebase bildet daraus die `uid`, unter der alle Daten des Nutzers liegen, und speichert im
-Anmeldekonto sonst nichts.
+Google-Anbieter). Firebase bildet aus der Kennnummer des Google-Kontos (Claim `sub`) die `uid`,
+unter der alle Daten des Nutzers liegen. Im Anmeldekonto legt Firebase ab, **was im Token
+steht** – deshalb darf im Token nichts außer der Kennnummer stehen.
 
-**Firebase immer das ID-Token geben, nie ein Zugriffstoken.** Mit einem Zugriffstoken fragt
-Firebase selbst bei Google nach und legt dann zusätzlich die Adresse des Profilbilds im
-Anmeldekonto ab – die gibt Google sogar für `openid` allein heraus (nachgemessen im Dezember
-2026). Bei einem ID-Token übernimmt Firebase nur, was im Token steht.
+### Woher das Token kommt, ist entscheidend
 
-- **Android:** `GoogleLogin.kt` benutzt die ältere Google-Anmeldung („GoogleSignIn“) mit leeren
-  Optionen plus `requestIdToken` – das ergibt genau den Scope `openid`; `requestEmail()` und
-  `requestProfile()` werden bewusst nicht aufgerufen. Die neueren Schnittstellen eignen sich
-  hier nicht: Der Credential Manager fragt immer auch Name, E-Mail-Adresse und Bild an, die
-  Authorization-Schnittstelle liefert nur ein Zugriffstoken. Zur Sicherheit prüft die App jedes
-  Token vor der Weitergabe: Enthält es mehr als die Kennnummer, bricht sie die Anmeldung ab.
-- **Web/PWA (später):** weder `signInWithPopup` mit dem Standard-Google-Anbieter (fragt
-  zusätzlich Profil und E-Mail an) noch die Schaltfläche „Sign in with Google“ (liefert immer
-  Name, E-Mail und Bild) benutzen. Stattdessen Googles OAuth-Dialog direkt aufrufen
-  (`https://accounts.google.com/o/oauth2/v2/auth` mit `response_type=id_token`, `scope=openid`,
-  einem `nonce` und der Web-Client-ID des Projekts) und das ID-Token mit
-  `GoogleAuthProvider.credential(idToken)` an `signInWithCredential` übergeben.
-- **iOS (später):** entsprechend ein OAuth-Ablauf, der nur `openid` anfragt und ein ID-Token
-  liefert (z. B. mit AppAuth). Das fertige Google-Sign-In-SDK fragt nach heutigem Stand immer
-  auch Profil und E-Mail an.
+Nachgemessen im Dezember 2026 mit einem echten Google-Konto, jeweils nur Scope `openid`:
+
+| Weg | Angaben | brauchbar? |
+| --- | --- | --- |
+| ID-Token von Googles Token-Endpunkt (`https://oauth2.googleapis.com/token`) | `iss`, `azp`, `aud`, `sub`, `at_hash`, `iat`, `exp` | **ja** |
+| ID-Token aus Googles Anmeldung für Android („GoogleSignIn“ in den Play-Diensten) | zusätzlich `picture` (Adresse des Profilbilds) | nein |
+| Credential Manager / Schaltfläche „Sign in with Google“ | fragen immer auch Name, E-Mail-Adresse und Bild an | nein |
+| Zugriffstoken (Firebase fragt damit selbst bei Google nach) | `sub`, `picture` | nein |
+
+Es bleibt also nur der Standard-Ablauf für installierte Apps über den Browser („OAuth 2.0 mit
+PKCE“, RFC 8252):
+
+1. Googles Anmeldeseite **im Browser** öffnen (kein eingebettetes Web-Fenster, das lehnt Google
+   ab): `https://accounts.google.com/o/oauth2/v2/auth` mit `response_type=code`, `scope=openid`,
+   `client_id`, `redirect_uri`, `state`, `nonce`, `code_challenge` (Verfahren `S256`) und
+   `prompt=select_account`.
+2. Den Code aus dem Rücksprung am Token-Endpunkt einlösen (`grant_type=authorization_code`,
+   `code_verifier`). Ein Client-Geheimnis gibt es dabei nicht.
+3. Das ID-Token prüfen, **bevor** es an Firebase geht: `aud` ist die eigene Client-ID, `nonce`
+   ist der mitgeschickte Wert, und es enthält keine Angabe zur Person (`email`, `name`,
+   `picture` …). Sonst verwerfen.
+4. Nur das ID-Token an Firebase geben (`GoogleAuthProvider.credential(idToken)`) – **nie das
+   Zugriffstoken**.
+5. Die von Google erteilte Freigabe sofort zurückgeben (`https://oauth2.googleapis.com/revoke`
+   mit dem Refresh- oder Zugriffstoken). Der Client braucht sie nicht mehr und behält so keinen
+   Zugang zum Google-Konto.
+
+### Anmelde-Zugang (OAuth-Client)
+
+Im Projekt gibt es dafür einen OAuth-Client für installierte Apps. Die Google Cloud Console führt
+ihn als Typ „iOS“; angelegt wurde er über den Eintrag „iOS-App“ im Firebase-Projekt. Er ist für
+**alle** nativen Clients gedacht, auch für die Android-App:
+
+- Client-ID: `163544678720-p04p3ba002d7u260qi7tkjnskeph3k0i.apps.googleusercontent.com`
+  (öffentliche Kennung, kein Geheimnis)
+- Rücksprung-Adresse: `com.googleusercontent.apps.163544678720-p04p3ba002d7u260qi7tkjnskeph3k0i:/oauth2redirect`
+
+Warum dieser und kein anderer: Die von Firebase angelegten Clients vom Typ „Android“ lassen den
+Rücksprung über ein eigenes Adress-Schema nicht zu („Custom URI scheme is not enabled for your
+Android client“), und der Web-Client braucht zum Einlösen des Codes ein Geheimnis, das in einer
+App nichts verloren hat. Firebase nimmt ID-Tokens für jeden OAuth-Client des eigenen Projekts an.
+
+### Je Plattform
+
+- **Android:** `GoogleLogin.kt` (Ablauf), `GoogleOAuth.kt` (Bausteine, mit Tests) und
+  `LoginRedirectActivity` (Rücksprung). Die Anmeldeseite erscheint als Reiter über der App
+  („Custom Tab“). Enthält ein Token wider Erwarten doch Angaben zur Person, fordert die App
+  einmal ein frisches an (`grant_type=refresh_token`, `scope=openid`) und bricht sonst ab.
+- **iOS (später):** derselbe Client und derselbe Ablauf, z. B. mit `ASWebAuthenticationSession`
+  oder AppAuth. Das fertige Google-Sign-In-SDK fragt nach heutigem Stand immer auch Profil und
+  E-Mail an.
+- **Web/PWA (später):** weder `signInWithPopup` mit dem Standard-Google-Anbieter (fragt Profil
+  und E-Mail an) noch die Schaltfläche „Sign in with Google“ benutzen. Eine reine Browser-App
+  kann den Code-Ablauf oben nicht nutzen (kein eigenes Adress-Schema, Web-Client nur mit
+  Geheimnis). In Frage kommt `response_type=id_token` mit dem Web-Client; dafür muss die
+  Adresse der Web-App in der Google Cloud Console als Rücksprung eingetragen werden. **Vorher
+  mit einem echten Konto nachmessen**, dass dieses Token nur die Kennnummer enthält – das ist
+  noch nicht geprüft – und die Prüfung aus Schritt 3 auch dort einbauen.
 
 Alle Clients melden sich im selben Firebase-Projekt an; dasselbe Google-Konto ergibt auf jeder
 Plattform dieselbe `uid`.
+
+**Bekannte Grenze:** Ein eigenes Adress-Schema kann sich auf einem Handy auch eine fremde App
+eintragen. Den abgefangenen Code könnte sie nicht einlösen (dafür sorgt PKCE). Sie könnte aber
+selbst eine Anmeldung „als Dienstzeit Tracker“ starten; dafür müsste der Nutzer die fremde App
+installieren und die Anmeldung bei Google bewusst durchlaufen.
 
 ## 4. Datenmodell
 
@@ -313,9 +358,11 @@ Codes, vollständiges Löschen eines Kontos.
 
 ## 13. Was ein weiterer Client (iOS, PWA) tun muss
 
-1. Im selben Firebase-Projekt eine App anlegen (Web bzw. iOS) und deren Client-Konfiguration
-   verwenden.
-2. Anmeldung wie in Abschnitt 3 (nur `openid`).
+1. Im selben Firebase-Projekt eine App anlegen (Web) bzw. den vorhandenen Eintrag „iOS-App“
+   verwenden und deren Client-Konfiguration nehmen. Der iOS-Eintrag besteht schon, weil an ihm
+   der Anmelde-Zugang aus Abschnitt 3 hängt – er darf deshalb nicht gelöscht werden, auch
+   solange es keine iOS-App gibt.
+2. Anmeldung wie in Abschnitt 3 (nur `openid`, Token vor der Weitergabe prüfen).
 3. Lesen und Schreiben genau nach den Abschnitten 6 und 7 – per SDK oder REST.
 4. Für Benachrichtigungen: bei FCM registrieren, Geräte-Eintrag mit passender `platform`
    schreiben und die Daten-Nachricht aus Abschnitt 9 auswerten.

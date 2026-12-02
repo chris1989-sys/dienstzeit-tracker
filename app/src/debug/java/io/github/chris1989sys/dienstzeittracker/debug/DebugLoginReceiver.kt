@@ -1,28 +1,50 @@
 package io.github.chris1989sys.dienstzeittracker.debug
 
+import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
+import android.content.ContentProvider
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.database.Cursor
+import android.net.Uri
 import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.database.Logger
+import io.github.chris1989sys.dienstzeittracker.friends.GoogleEndpoints
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
 /**
- * NUR IN TEST-BUILDS (Ordner src/debug) – in der veröffentlichten APK gibt es diese Klasse nicht.
+ * NUR IN TEST-BUILDS (Ordner src/debug) – in der veröffentlichten APK gibt es diese Klassen nicht.
  *
  * Im Emulator ist kein Google-Konto eingerichtet, die echte Anmeldung lässt sich dort also nicht
- * durchspielen. Damit sich alles dahinter (Konto einrichten, Anfragen, Status, Push, Löschen)
- * trotzdem gegen das echte Backend testen lässt, meldet dieser Empfänger ein Test-Konto an.
- * Das dafür nötige Token kann nur ausstellen, wer den Dienstschlüssel des Firebase-Projekts hat:
+ * durchspielen. Zwei Hilfen, um trotzdem alles prüfen zu können:
  *
- *   adb shell am broadcast -n io.github.chris1989sys.dienstzeittracker/.debug.DebugLoginReceiver \
- *       -a io.github.chris1989sys.dienstzeittracker.debug.SIGN_IN --es token "<Test-Token>"
+ * 1. Test-Konto gegen das echte Backend anmelden. Das dafür nötige Token kann nur ausstellen,
+ *    wer den Dienstschlüssel des Firebase-Projekts hat:
+ *
+ *      adb shell am broadcast -n <paket>/.debug.DebugLoginReceiver -a <paket>.debug.SIGN_IN --es token "<Test-Token>"
+ *
+ * 2. Die ganze App gegen eine Testumgebung auf dem Entwicklungsrechner richten: nachgebaute
+ *    Google-Anmeldung (Seite, Token-Endpunkt) und/oder die lokalen Firebase-Emulatoren für
+ *    Anmeldekonten und Datenbank. Die Einstellung wird gespeichert und gilt ab dem nächsten
+ *    Start der App (danach also "am force-stop" und neu öffnen):
+ *
+ *      adb shell am broadcast -n <paket>/.debug.DebugLoginReceiver -a <paket>.debug.BACKEND \
+ *          --es authorize http://10.0.2.2:8791/authorize --es token http://10.0.2.2:8791/token \
+ *          --es revoke http://10.0.2.2:8791/revoke \
+ *          --es host 10.0.2.2 --ei authPort 9099 --ei dbPort 9000
+ *
+ *    Ohne Angaben aufgerufen, stellt derselbe Befehl wieder auf die echten Dienste zurück.
+ *    Mit "--ei dbLog 1" schreibt die Datenbank-Verbindung ein ausführliches Protokoll (logcat).
  */
 class DebugLoginReceiver : BroadcastReceiver() {
 
+    @SuppressLint("ApplySharedPref")
     override fun onReceive(context: Context, intent: Intent) {
         val pending = goAsync()
         CoroutineScope(Dispatchers.Default).launch {
@@ -35,9 +57,16 @@ class DebugLoginReceiver : BroadcastReceiver() {
                         Log.i(TAG, "Test-Anmeldung: ${auth.currentUser?.uid}")
                     }
                     ACTION_STATE -> Log.i(TAG, "Angemeldet als: ${auth.currentUser?.uid}")
+                    ACTION_BACKEND -> {
+                        val edit = context.getSharedPreferences(DebugBackend.PREFS, Context.MODE_PRIVATE).edit().clear()
+                        for (key in DebugBackend.TEXT_KEYS) intent.getStringExtra(key)?.let { edit.putString(key, it) }
+                        for (key in DebugBackend.NUMBER_KEYS) if (intent.hasExtra(key)) edit.putInt(key, intent.getIntExtra(key, 0))
+                        edit.commit()
+                        Log.i(TAG, "Testumgebung gespeichert – gilt ab dem nächsten Start der App")
+                    }
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "Test-Anmeldung fehlgeschlagen", e)
+                Log.w(TAG, "Test-Befehl fehlgeschlagen", e)
             } finally {
                 pending.finish()
             }
@@ -48,5 +77,59 @@ class DebugLoginReceiver : BroadcastReceiver() {
         const val TAG = "DebugLogin"
         const val ACTION_SIGN_IN = "io.github.chris1989sys.dienstzeittracker.debug.SIGN_IN"
         const val ACTION_STATE = "io.github.chris1989sys.dienstzeittracker.debug.STATE"
+        const val ACTION_BACKEND = "io.github.chris1989sys.dienstzeittracker.debug.BACKEND"
+    }
+}
+
+/**
+ * NUR IN TEST-BUILDS. Wendet beim Start der App die gespeicherte Testumgebung an – als
+ * "ContentProvider", weil das vor allem anderen in der App laufen muss (die Datenbank lässt
+ * sich nur umstellen, bevor sie zum ersten Mal benutzt wird).
+ */
+class DebugBackend : ContentProvider() {
+
+    override fun onCreate(): Boolean {
+        val prefs = context?.getSharedPreferences(PREFS, Context.MODE_PRIVATE) ?: return true
+        try {
+            if (prefs.getInt("dbLog", 0) == 1) {
+                // Ausführliches Protokoll der Datenbank-Verbindung (logcat), zur Fehlersuche.
+                FirebaseDatabase.getInstance().setLogLevel(Logger.Level.DEBUG)
+            }
+            val host = prefs.getString("host", null)
+            if (host != null) {
+                FirebaseAuth.getInstance().useEmulator(host, prefs.getInt("authPort", 9099))
+                FirebaseDatabase.getInstance().useEmulator(host, prefs.getInt("dbPort", 9000))
+                Log.i(TAG, "Firebase: lokale Testumgebung auf $host")
+            }
+            val authorize = prefs.getString("authorize", null)
+            if (authorize != null) {
+                GoogleEndpoints.overrideForTests(
+                    authorize = authorize,
+                    token = prefs.getString("token", null).orEmpty(),
+                    revoke = prefs.getString("revoke", null).orEmpty(),
+                )
+                Log.i(TAG, "Google-Anmeldung: Nachbau unter $authorize")
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Testumgebung konnte nicht eingestellt werden", e)
+        }
+        return true
+    }
+
+    override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? = null
+
+    override fun getType(uri: Uri): String? = null
+
+    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+
+    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+
+    override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
+
+    companion object {
+        const val PREFS = "debug_backend"
+        val TEXT_KEYS = listOf("authorize", "token", "revoke", "host")
+        val NUMBER_KEYS = listOf("authPort", "dbPort", "dbLog")
+        private const val TAG = "DebugBackend"
     }
 }

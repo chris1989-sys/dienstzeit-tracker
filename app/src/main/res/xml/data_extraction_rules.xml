@@ -4,6 +4,7 @@
     alles – außer dem, was nur für genau dieses Handy gilt und auf einem anderen falsch wäre:
       friends.xml                        lokale Merker der Funktion "Freunde im Dienst"
                                          (Adresse für Benachrichtigungen, "schon übertragen")
+      login.xml                          eine gerade begonnene Anmeldung (gilt nur Minuten)
       com.google.firebase.messaging.xml  Schalter "bei Googles Push-Dienst registriert"
       com.google.android.gms.appid.xml   Push-Registrierung dieses Handys
     Nach dem Zurückspielen holt sich die App die Einstellungen frisch aus dem Konto.
@@ -15,6 +16,9 @@
             path="friends.xml" />
         <exclude
             domain="sharedpref"
+            path="login.xml" />
+        <exclude
+            domain="sharedpref"
             path="com.google.firebase.messaging.xml" />
         <exclude
             domain="sharedpref"
@@ -24,6 +28,9 @@
         <exclude
             domain="sharedpref"
             path="friends.xml" />
+        <exclude
+            domain="sharedpref"
+            path="login.xml" />
         <exclude
             domain="sharedpref"
             path="com.google.firebase.messaging.xml" />

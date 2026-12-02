@@ -148,6 +148,10 @@ class FriendsMathTest {
 
         val full = """{"sub":"1", "name" : "Anna A","given_name":"Anna","family_name":"A","picture":"https://example.org/p.jpg"}"""
         assertEquals(listOf("name", "given_name", "family_name", "picture"), FriendsMath.personalClaims(token(full)))
+
+        // Auch seltenere Angaben zählen, etwa Sprache oder die Organisation eines Firmenkontos.
+        val rare = """{"sub":"1","hd":"firma.example","locale":"de","phone_number":"+49"}"""
+        assertEquals(listOf("locale", "phone_number", "hd"), FriendsMath.personalClaims(token(rare)))
     }
 
     @Test

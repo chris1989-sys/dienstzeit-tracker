@@ -122,7 +122,8 @@
     <string name="friends_intro_title">Sieh, wer gerade im Dienst ist</string>
     <string name="friends_intro_text">Verbinde dich über einen Freundescode mit Kolleginnen und Kollegen. Bestätigte Freunde sehen gegenseitig, wer gerade im Dienst ist – auf Wunsch mit Benachrichtigung. Die Funktion ist freiwillig: Ohne Anmeldung bleibt alles wie bisher nur auf deinem Handy.</string>
     <string name="friends_login_button">Mit Google anmelden</string>
-    <string name="friends_login_scope">Bei der Anmeldung wird nur eine anonyme Kennnummer deines Google-Kontos abgefragt – keine E-Mail-Adresse, kein Name, kein Profilbild.</string>
+    <string name="friends_login_scope">Die Anmeldung öffnet Googles Anmeldeseite im Browser; danach geht es von selbst zurück in die App. Abgefragt wird nur eine anonyme Kennnummer deines Google-Kontos – keine E-Mail-Adresse, kein Name, kein Profilbild.</string>
+    <string name="friends_login_no_browser">Für die Anmeldung wird ein Browser gebraucht (zum Beispiel Chrome). Auf diesem Handy wurde keiner gefunden.</string>
     <string name="friends_login_failed_title">Anmeldung nicht möglich</string>
     <string name="friends_login_failed">Die Anmeldung mit Google hat nicht geklappt. Bitte prüfe die Internetverbindung und versuche es noch einmal.\n\nTechnischer Hinweis: %1$s</string>
     <string name="friends_login_no_network">Keine Internetverbindung. Bitte später noch einmal versuchen.</string>
@@ -212,6 +213,7 @@
     <string name="friends_delete">Konto löschen</string>
     <string name="friends_delete_title">Konto endgültig löschen?</string>
     <string name="friends_delete_text">Gelöscht werden dein Freundescode, dein Anzeigename, dein Status, alle Freundschaften und Anfragen sowie die Verknüpfung mit deinem Google-Konto. Bei deinen Freunden verschwindest du aus der Liste. Deine Schichten und die Historie auf diesem Handy bleiben erhalten.</string>
+    <string name="friends_delete_reauth_hint">Zur Sicherheit öffnet sich danach noch einmal Googles Anmeldeseite: Bitte bestätige dort mit demselben Google-Konto. Erst dann wird gelöscht.</string>
     <string name="friends_delete_confirm">Endgültig löschen</string>
     <string name="friends_delete_done">Dein Konto wurde gelöscht.</string>
     <string name="friends_delete_failed">Das Konto konnte nicht vollständig gelöscht werden. Bitte Internetverbindung prüfen und noch einmal versuchen.</string>

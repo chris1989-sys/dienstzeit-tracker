@@ -47,7 +47,9 @@ Freiwillige Zusatzfunktion – ohne Anmeldung bleibt die App wie bisher und baut
 Verbindung zu der Datenbank auf.
 
 - **Anmeldung mit Google, so sparsam wie möglich:** Abgefragt wird nur eine anonyme Kennnummer
-  des Google-Kontos (Scope `openid`) – keine E-Mail-Adresse, kein Name, kein Profilbild.
+  des Google-Kontos (Scope `openid`) – keine E-Mail-Adresse, kein Name, kein Profilbild. Die
+  Anmeldung läuft über Googles Anmeldeseite im Browser; die App prüft, dass wirklich nichts
+  anderes ankommt, und gibt die Freigabe bei Google danach sofort wieder zurück.
 - **Freundescode:** Bei der ersten Anmeldung bekommt man einen zufälligen sechsstelligen Code
   und wählt einen frei änderbaren Anzeigenamen.
 - **Freunde nur per Code und nur mit Bestätigung:** Man trägt den Code eines Freundes ein; erst
@@ -117,10 +119,10 @@ Voraussetzungen: JDK 17 oder neuer (z. B. das von Android Studio) und das Androi
 gradlew.bat testDebugUnitTest assembleDebug
 ```
 
-Die Google-Anmeldung funktioniert nur in APKs, deren Signatur im Firebase-Projekt eingetragen
-ist (die offiziellen Veröffentlichungen). Zum Testen ohne Google-Konto hat allein der Debug-Bau
-einen Test-Zugang (`app/src/debug`), der sich mit einem selbst ausgestellten Token anmeldet; in
-der veröffentlichten App ist er nicht enthalten.
+Zum Testen ohne Google-Konto hat allein der Debug-Bau Test-Hilfen (`app/src/debug`): Er kann
+sich mit einem selbst ausgestellten Token anmelden oder ganz gegen eine lokale Testumgebung
+laufen (nachgebaute Google-Anmeldung, Firebase-Emulatoren). In der veröffentlichten App ist
+davon nichts enthalten.
 
 ## Signatur und Veröffentlichung
 

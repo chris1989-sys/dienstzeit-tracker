@@ -2,13 +2,22 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <application>
-        <!-- Nur in Test-Builds (nie in der veröffentlichten APK): Anmeldung mit einem Test-Konto,
-             siehe DebugLoginReceiver. -->
+    <!-- Alles hier gibt es nur in Test-Builds, nie in der veröffentlichten APK. -->
+
+    <!-- Unverschlüsselte Verbindung zum Entwicklungsrechner erlauben, damit sich die App im
+         Emulator gegen eine lokale Testumgebung prüfen lässt (siehe DebugLoginReceiver.kt). -->
+    <application android:networkSecurityConfig="@xml/debug_network_security">
+        <!-- Anmeldung mit einem Test-Konto und Umstellen auf die Testumgebung. -->
         <receiver
             android:name=".debug.DebugLoginReceiver"
             android:exported="true"
             tools:ignore="ExportedReceiver" />
+
+        <!-- Wendet die gespeicherte Testumgebung beim Start der App an. -->
+        <provider
+            android:name=".debug.DebugBackend"
+            android:authorities="${applicationId}.debugbackend"
+            android:exported="false" />
     </application>
 
 </manifest>

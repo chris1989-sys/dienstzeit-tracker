@@ -22,6 +22,13 @@ val keystoreProps = Properties().apply {
     if (keystorePropsFile.isFile) keystorePropsFile.inputStream().use { load(it) }
 }
 
+// Freunde im Dienst: Anmelde-Zugang ("OAuth-Client") des Firebase-Projekts fuer die Google-Anmeldung
+// ueber den Browser. Eine oeffentliche Kennung, kein Geheimnis - ein Geheimnis gibt es bei diesem
+// Zugang nicht. Im Projekt ist er als Client vom Typ "iOS" angelegt: der Typ, der den Ruecksprung
+// in eine App ueber ein eigenes Adress-Schema erlaubt (Einzelheiten in docs/FREUNDE-BACKEND.md).
+val googleLoginClientId = "163544678720-p04p3ba002d7u260qi7tkjnskeph3k0i.apps.googleusercontent.com"
+val googleLoginScheme = "com.googleusercontent.apps." + googleLoginClientId.removeSuffix(".apps.googleusercontent.com")
+
 android {
     namespace = "io.github.chris1989sys.dienstzeittracker"
     compileSdk = 36
@@ -35,6 +42,10 @@ android {
 
         // Repository, in dem der In-App-Update-Check nach neuen Versionen sucht.
         buildConfigField("String", "GITHUB_REPO", "\"chris1989-sys/dienstzeit-tracker\"")
+
+        buildConfigField("String", "GOOGLE_LOGIN_CLIENT_ID", "\"$googleLoginClientId\"")
+        buildConfigField("String", "GOOGLE_LOGIN_SCHEME", "\"$googleLoginScheme\"")
+        manifestPlaceholders["googleLoginScheme"] = googleLoginScheme
     }
 
     signingConfigs {
@@ -101,10 +112,10 @@ dependencies {
     implementation("com.google.firebase:firebase-database")
     implementation("com.google.firebase:firebase-messaging")
     implementation("com.google.firebase:firebase-installations")
-    // Google-Anmeldung nur mit dem Umfang "openid". Bewusst bei dieser Version bleiben: Sie
-    // enthaelt noch die aeltere Schnittstelle "GoogleSignIn" - die einzige, die dafuer ein
-    // ID-Token liefert (siehe GoogleLogin.kt). Vor einem Wechsel pruefen, ob es sie noch gibt.
-    implementation("com.google.android.gms:play-services-auth:21.6.0")
+    // Google-Anmeldung ueber den Browser (Reiter ueber der App). Bewusst NICHT ueber Googles
+    // Anmelde-Bibliothek fuer Android: Deren Tokens enthalten auch bei "openid" allein die Adresse
+    // des Profilbilds (siehe GoogleLogin.kt).
+    implementation("androidx.browser:browser:1.10.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
     implementation("androidx.work:work-runtime-ktx:2.12.0")
 

@@ -65,10 +65,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * Die Verbindung zur Datenbank besteht nur, solange die Seite zu sehen ist.
  */
-class FriendsActivity : AppCompatActivity(), GoogleLogin.Listener {
+class FriendsActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityFriendsBinding
-    private lateinit var login: GoogleLogin
     private val prefs by lazy { FriendsPrefs(this) }
     private val friendsRepository = FriendsRepository()
 
@@ -86,7 +85,6 @@ class FriendsActivity : AppCompatActivity(), GoogleLogin.Listener {
     private var loginBusy = false
     private var working = false
     private var leaving = false
-    private var deleteAfterLogin = false
     private var updatingViews = false
 
     // Was zuletzt in den Listen stand – neu aufgebaut wird nur, wenn sich etwas geändert hat.
@@ -104,9 +102,8 @@ class FriendsActivity : AppCompatActivity(), GoogleLogin.Listener {
         setContentView(binding.root)
         applySystemBarPadding(binding.root, withKeyboard = true)
         binding.toolbar.setNavigationOnClickListener { finish() }
-        login = GoogleLogin(this, this)
 
-        binding.loginButton.setOnClickListener { login.signIn() }
+        binding.loginButton.setOnClickListener { GoogleLogin.signIn(this) }
         binding.retryButton.setOnClickListener { recreate() }
         binding.loadingSignOut.setOnClickListener { signOut() }
 
@@ -151,6 +148,8 @@ class FriendsActivity : AppCompatActivity(), GoogleLogin.Listener {
 
     override fun onResume() {
         super.onResume()
+        // Zurück aus dem Browser, ohne dass die Anmeldung abgeschlossen wurde: kein Fehler.
+        GoogleLogin.onReturned()
         // z. B. nach der Rückkehr aus den Benachrichtigungs-Einstellungen
         render()
     }
@@ -167,6 +166,7 @@ class FriendsActivity : AppCompatActivity(), GoogleLogin.Listener {
                     }
                 }
                 launch { PresenceSync.changes.collect { render() } }
+                launch { GoogleLogin.state.collect { onLoginState(it) } }
                 try {
                     Cloud.authState().collectLatest { current ->
                         uid = current
@@ -446,25 +446,23 @@ class FriendsActivity : AppCompatActivity(), GoogleLogin.Listener {
 
     // ------------------------------------------------------------------ Anmeldung
 
-    override fun onLoginBusy(busy: Boolean) {
-        loginBusy = busy
+    private fun onLoginState(state: GoogleLogin.State) {
+        loginBusy = state == GoogleLogin.State.Busy
         render()
-    }
-
-    override fun onLoginFailed(message: String) {
-        deleteAfterLogin = false
-        if (isFinishing || isDestroyed) return
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.friends_login_failed_title)
-            .setMessage(message)
-            .setPositiveButton(R.string.ok, null)
-            .show()
-    }
-
-    override fun onReauthenticated() {
-        if (deleteAfterLogin) {
-            deleteAfterLogin = false
-            deleteNow()
+        when (state) {
+            is GoogleLogin.State.Failed -> {
+                GoogleLogin.acknowledge()
+                MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.friends_login_failed_title)
+                    .setMessage(state.message)
+                    .setPositiveButton(R.string.ok, null)
+                    .show()
+            }
+            GoogleLogin.State.Reauthenticated -> {
+                // Die erneute Bestätigung gibt es nur fürs Löschen des Kontos – dort geht es weiter.
+                if (GoogleLogin.consumeReauthentication()) deleteNow()
+            }
+            else -> Unit
         }
     }
 
@@ -650,8 +648,7 @@ class FriendsActivity : AppCompatActivity(), GoogleLogin.Listener {
                     return@launch
                 }
                 unregisterPush(deleteInstallation = false)
-                login.forgetAccount(revoke = false)
-                prefs.clearAccount(chooseAccountNext = true)
+                prefs.clearAccount()
                 FriendNotifications.cancelAll(this@FriendsActivity)
                 Cloud.auth.signOut()
             } finally {
@@ -684,29 +681,32 @@ class FriendsActivity : AppCompatActivity(), GoogleLogin.Listener {
     // ------------------------------------------------------------------ Konto löschen
 
     private fun confirmDelete() {
+        var text = getString(R.string.friends_delete_text)
+        // Was der Dialog ankündigt, passiert danach auch – selbst wenn er länger offen bleibt.
+        val announced = needsFreshLogin()
+        if (announced) text += "\n\n" + getString(R.string.friends_delete_reauth_hint)
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.friends_delete_title)
-            .setMessage(R.string.friends_delete_text)
-            .setPositiveButton(R.string.friends_delete_confirm) { _, _ -> startDelete() }
+            .setMessage(text)
+            .setPositiveButton(R.string.friends_delete_confirm) { _, _ -> startDelete(announced) }
             .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
-    private fun startDelete() {
-        val user = Cloud.auth.currentUser ?: return
+    private fun startDelete(confirmFirst: Boolean) {
+        if (Cloud.auth.currentUser == null) return
         if (!connected) {
             snack(getString(R.string.friends_offline))
             return
         }
         // Firebase löscht ein Anmeldekonto nur kurz nach einer Anmeldung. Liegt sie länger
-        // zurück, wird die Identität zuerst noch einmal bei Google bestätigt (meist ohne Rückfrage).
-        val lastLogin = user.metadata?.lastSignInTimestamp ?: 0L
-        if (System.currentTimeMillis() - lastLogin < RECENT_LOGIN_MS) {
-            deleteNow()
-        } else {
-            deleteAfterLogin = true
-            login.reauthenticate()
-        }
+        // zurück, wird die Identität zuerst noch einmal bei Google bestätigt (im Browser).
+        if (confirmFirst || needsFreshLogin()) GoogleLogin.reauthenticate(this) else deleteNow()
+    }
+
+    private fun needsFreshLogin(): Boolean {
+        val lastLogin = Cloud.auth.currentUser?.metadata?.lastSignInTimestamp ?: 0L
+        return System.currentTimeMillis() - lastLogin >= RECENT_LOGIN_MS
     }
 
     private fun deleteNow() {
@@ -725,8 +725,7 @@ class FriendsActivity : AppCompatActivity(), GoogleLogin.Listener {
                     unregisterPush(deleteInstallation = true)
                     user.delete().await()
                 }
-                login.forgetAccount(revoke = true)
-                prefs.clearAccount(chooseAccountNext = true)
+                prefs.clearAccount()
                 FriendNotifications.cancelAll(this@FriendsActivity)
                 snack(getString(R.string.friends_delete_done))
             } catch (e: CancellationException) {
@@ -742,8 +741,7 @@ class FriendsActivity : AppCompatActivity(), GoogleLogin.Listener {
             }
             if (loginNeeded) {
                 // Die Daten sind schon weg; für das Anmeldekonto braucht es die Bestätigung.
-                deleteAfterLogin = true
-                login.reauthenticate()
+                GoogleLogin.reauthenticate(this@FriendsActivity)
             }
         }
     }
