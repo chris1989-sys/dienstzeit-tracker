@@ -7,7 +7,7 @@ import {
 } from '../src/tally.js';
 import {
   startChoices, roundUpHalfHour, roundDownHalfHour, resolveClock, parseClock, checkStart, formatTime, formatDate,
-  START_FUTURE_MS, AUTO_END_MS,
+  canContinue, START_FUTURE_MS, AUTO_END_MS,
 } from '../src/shiftmath.js';
 import { Store } from '../src/store.js';
 import { fakeBackend, device, memoryStorage, T0, MIN, HOUR } from './helpers.js';
@@ -209,6 +209,27 @@ test('Aufgerundeter Beginn: der Dienst steht schon im Status, die Zeit zählt ab
   assert.equal(store.correctStart(at(5, 30), tap + 7000), 'ueberschneidung');
 });
 
+test('„Dienstende“ versehentlich: der vorherige Dienst kann samt Zählern weiterlaufen', () => {
+  assert.equal(canContinue(at(6, 0), false, at(9, 0)), true);
+  assert.equal(canContinue(at(6, 0), true, at(9, 0)), false, 'nicht nach einem automatischen Dienstende');
+  assert.equal(canContinue(at(6, 0), false, at(6, 0) + AUTO_END_MS), false, 'nicht mehr nach 10:45 Stunden');
+  const store = new Store(memoryStorage());
+  store.startShift(at(6, 0));
+  store.changeCount('pannen', null, 1, at(7, 0));
+  store.changeCount('batterien', null, 1, at(7, 1));
+  store.endShift(at(9, 0));
+  assert.equal(store.continuable(at(10, 0)).start, at(6, 0));
+  assert.equal(store.continuable(at(6, 0) + AUTO_END_MS), null);
+  assert.equal(store.continuePrevious(at(6, 0), at(10, 0)), false, 'ohne neu begonnenen Dienst nichts zu tun');
+  store.startShift(at(10, 0));
+  assert.equal(store.continuePrevious(at(6, 0), at(10, 0) + 5000), true);
+  assert.equal(store.state.shift.start, at(6, 0));
+  assert.deepEqual([store.state.shift.pannen, store.state.shift.batterien], [1, 1]);
+  assert.equal(store.historyList().length, 0, 'die Schicht steht nicht mehr in der Historie');
+  assert.ok(store.state.deletes.includes(at(6, 0)), 'ihre Sicherung im Konto wird wieder entfernt');
+  assert.equal(store.tick(at(16, 46)).autoEnded.end, at(6, 0) + AUTO_END_MS, 'automatisches Ende vom ursprünglichen Beginn');
+});
+
 test('Später korrigiert: Hinweise, die zum neuen Beginn noch nicht fällig sind, kommen wieder', () => {
   const store = new Store(memoryStorage());
   store.startShift(at(6, 0));
@@ -315,6 +336,28 @@ test('Abgleich: Schichten und Einstellungen von Version 1.7.0 (Batterien unter d
   assert.deepEqual([entry.pannen, entry.pannenDetail, entry.batterien], [3, { fehlfahrt: 2 }, 1]);
   assert.deepEqual(d.store.categories(), { pannen: ['fehlfahrt'], batterien: true, mitglieder: false, mitgliederArten: false });
   assert.equal(d.sync.pending(), false, 'nichts erneut hochzuladen');
+});
+
+test('Abgleich: vorherigen Dienst fortgesetzt – Sicherung weg, laufender Dienst wieder im Konto', async () => {
+  const backend = fakeBackend();
+  const d = device(backend);
+  d.clock.now = T0;
+  d.sync.setUser('anna');
+  await d.sync.flush();
+  d.store.startShift(T0);
+  d.store.changeCount('pannen', null, 1, T0 + MIN);
+  d.store.endShift(T0 + HOUR);
+  d.clock.now = T0 + HOUR;
+  await d.sync.flush();
+  assert.equal(backend.read('history/anna/' + T0).pannen, 1);
+  d.store.startShift(T0 + 2 * HOUR);
+  assert.equal(d.store.continuePrevious(T0, T0 + 2 * HOUR + 1000), true);
+  d.clock.now = T0 + 2 * HOUR + 2000;
+  await d.sync.flush();
+  assert.equal(backend.read('history/anna/' + T0) ?? null, null);
+  assert.equal(backend.read('shift/anna').start, T0);
+  assert.equal(backend.read('shift/anna').pannen, 1);
+  assert.equal(d.sync.pending(), false);
 });
 
 test('Abgleich: Einstellungen ohne Netz geändert – werden mit der Uhrzeit der Änderung nachgeliefert', async () => {

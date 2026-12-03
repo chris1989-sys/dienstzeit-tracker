@@ -57,6 +57,8 @@ class CountsActivity : AppCompatActivity() {
             }
         )
         binding.settingsButton.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
+        // In der Historie wird nur angesehen – Unterkategorien wählt man dort nicht.
+        binding.settingsButton.isVisible = shiftId == TODAY
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {

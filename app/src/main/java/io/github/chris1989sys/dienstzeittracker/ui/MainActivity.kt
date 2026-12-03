@@ -197,10 +197,13 @@ class MainActivity : AppCompatActivity() {
             try {
                 if (active == null) {
                     Notifications.cancelAutoEnded(this@MainActivity)
-                    // Der Dienst (und der Status für Freunde) gilt sofort – die Abfrage korrigiert nur die Uhrzeit.
+                    // Könnte der letzte Dienst noch laufen („Dienstende“ versehentlich getippt)? Dann zuerst fragen.
+                    val previous = lastFinished?.takeIf { ShiftMath.canContinue(it.startMillis, it.autoEnded, System.currentTimeMillis()) }
+                    // Der Dienst (und der Status für Freunde) gilt sofort – die Abfragen klären nur, wozu er
+                    // gehört und ab wann er zählt.
                     val started = repository.startShift()
                     if (!Notifications.areEnabled(this@MainActivity)) showNotificationsOffHint()
-                    started?.let { showStartDialog(it.startMillis, initial = true) }
+                    started?.let { if (previous != null) showContinueDialog(previous, it) else showStartDialog(it.startMillis, initial = true) }
                 } else {
                     repository.endShift()?.let { showUndo(it) }
                 }
@@ -221,6 +224,40 @@ class MainActivity : AppCompatActivity() {
 
     private fun openCounts(area: Area) {
         if (categorySettings.detailMode(area)) startActivity(CountsActivity.intent(this, area))
+    }
+
+    // ------------------------------------------------------- Zum vorherigen Dienst?
+
+    /**
+     * Gehört der neue Dienstbeginn zum vorherigen Dienst? Gefragt nur, wenn der vorherige noch
+     * laufen könnte (ShiftMath.canContinue). „Gehört dazu“ setzt ihn samt Zählern fort, „Neuer
+     * Dienst“ führt zur Abfrage, ab wann der neue zählt.
+     */
+    private fun showContinueDialog(previous: Shift, started: Shift) {
+        if (isFinishing || isDestroyed) return
+        startDialog?.dismiss()
+        val end = previous.endMillis ?: previous.startMillis
+        val day = if (ShiftFormat.isSameDay(previous.startMillis, System.currentTimeMillis())) "" else ShiftFormat.date(previous.startMillis) + ", "
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.continue_title)
+            .setMessage(getString(R.string.continue_text, day + getString(R.string.continue_span, ShiftFormat.time(previous.startMillis), ShiftFormat.time(end))))
+            .setCancelable(false)
+            .setPositiveButton(R.string.continue_yes) { _, _ -> continuePrevious(previous, started) }
+            .setNegativeButton(R.string.continue_no) { _, _ -> showStartDialog(started.startMillis, initial = true) }
+            .create()
+        dialog.setOnDismissListener { if (startDialog === dialog) startDialog = null }
+        startDialog = dialog
+        dialog.show()
+    }
+
+    private fun continuePrevious(previous: Shift, started: Shift) {
+        lifecycleScope.launch {
+            if (repository.continuePrevious(started.id, previous.id)) {
+                Snackbar.make(binding.root, getString(R.string.continue_done, ShiftFormat.time(previous.startMillis)), Snackbar.LENGTH_LONG).show()
+            } else {
+                showStartDialog(started.startMillis, initial = true)
+            }
+        }
     }
 
     // ------------------------------------------------------- Dienstbeginn korrigieren

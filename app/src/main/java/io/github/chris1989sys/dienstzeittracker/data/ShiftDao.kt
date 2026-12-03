@@ -49,6 +49,10 @@ interface ShiftDao {
     @Query("UPDATE shifts SET endMillis = :endMillis, autoEnded = :autoEnded WHERE id = :id AND endMillis IS NULL")
     suspend fun finish(id: Long, endMillis: Long, autoEnded: Boolean)
 
+    /** Eben begonnene Schicht wieder entfernen – sie gehört doch zum vorherigen Dienst. */
+    @Query("DELETE FROM shifts WHERE id = :id AND endMillis IS NULL")
+    suspend fun deleteActive(id: Long)
+
     /** Dienstende zurücknehmen – damit gilt die Schicht auch nicht mehr als gesichert. */
     @Query("UPDATE shifts SET endMillis = NULL, autoEnded = 0, backupUid = NULL WHERE id = :id")
     suspend fun reopen(id: Long)

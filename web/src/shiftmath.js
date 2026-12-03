@@ -149,6 +149,15 @@ export function parseClock(text) {
 }
 
 /**
+ * Könnte ein beendeter Dienst mit Beginn `start` noch weiterlaufen? Nur wenn er nicht
+ * automatisch beendet wurde und seit seinem Beginn weniger als 10:45 Stunden vergangen sind.
+ * Dann fragt die App beim nächsten Dienstbeginn, ob er zum vorherigen Dienst gehört.
+ */
+export function canContinue(start, autoEnded, now) {
+  return !autoEnded && now - start < AUTO_END_MS;
+}
+
+/**
  * Darf `start` der Dienstbeginn sein? null = ja, sonst der Grund:
  *  'zukunft'          mehr als 30 Minuten nach jetzt
  *  'zu-frueh'         so lange her, dass der Dienst schon automatisch beendet wäre

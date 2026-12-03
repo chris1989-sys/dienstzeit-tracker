@@ -9,7 +9,7 @@
 //
 // Dieses Modul kennt weder Firebase noch die Oberfläche; so lässt es sich mit Node testen.
 import {
-  AUTO_END_MS, HALF_MS, LAST_HOUR_MS, SECOND_BREAK_MS, PANNEN_MAX, START_FUTURE_MS, evaluate, checkStart,
+  AUTO_END_MS, HALF_MS, LAST_HOUR_MS, SECOND_BREAK_MS, PANNEN_MAX, START_FUTURE_MS, evaluate, checkStart, canContinue,
 } from './shiftmath.js';
 import { desiredStatus, notifyMode } from './friendsmath.js';
 import {
@@ -281,6 +281,28 @@ export class Store {
     this.tick(now); // falls inzwischen sogar das automatische Dienstende erreicht ist
     this.save();
     return true;
+  }
+
+  /**
+   * Die zuletzt abgeschlossene Schicht, falls sie noch weiterlaufen könnte („Dienstende“
+   * versehentlich getippt, siehe shiftmath.canContinue) – sonst null.
+   */
+  continuable(now) {
+    const last = this.lastFinished();
+    return last && canContinue(last.start, !!last.auto, now) ? last : null;
+  }
+
+  /**
+   * Der eben begonnene Dienst gehört doch zum vorherigen (mit Beginn `previousStart`): Er fällt
+   * weg, der vorherige läuft mit seinem Beginn und seinen Zählern weiter – wie nach
+   * „Rückgängig“. Liefert false, wenn das nicht (mehr) geht; dann bleibt alles, wie es ist.
+   */
+  continuePrevious(previousStart, now) {
+    const s = this.state;
+    const entry = s.history[String(previousStart)];
+    if (!s.shift || !entry || !canContinue(entry.start, !!entry.auto, now)) return false;
+    s.shift = null;
+    return this.undoEnd(previousStart, now);
   }
 
   /**

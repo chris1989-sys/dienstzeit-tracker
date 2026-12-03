@@ -169,6 +169,14 @@ object ShiftMath {
             .minBy { abs(it - now) }
     }
 
+    /**
+     * Könnte ein beendeter Dienst mit Beginn [start] noch weiterlaufen? Nur wenn er nicht
+     * automatisch beendet wurde und seit seinem Beginn weniger als 10:45 Stunden vergangen sind.
+     * Dann fragt die App beim nächsten Dienstbeginn, ob er zum vorherigen Dienst gehört
+     * („Dienstende“ versehentlich getippt).
+     */
+    fun canContinue(start: Long, autoEnded: Boolean, now: Long): Boolean = !autoEnded && now - start < AUTO_END_MS
+
     /** Darf [start] der Dienstbeginn sein? null = ja, sonst der Grund. */
     fun checkStart(start: Long, now: Long, previousEnd: Long?): StartProblem? = when {
         start > now + START_FUTURE_MS -> StartProblem.ZUKUNFT

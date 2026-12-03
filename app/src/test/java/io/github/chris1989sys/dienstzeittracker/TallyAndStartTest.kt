@@ -173,6 +173,16 @@ class TallyAndStartTest {
     }
 
     @Test
+    fun `vorheriger Dienst kann weiterlaufen, solange er nicht automatisch beendet waere`() {
+        val start = at(6, 0)
+        assertTrue(ShiftMath.canContinue(start, autoEnded = false, now = at(9, 30)))
+        assertTrue(ShiftMath.canContinue(start, autoEnded = false, now = start + ShiftMath.AUTO_END_MS - min))
+        assertFalse(ShiftMath.canContinue(start, autoEnded = false, now = start + ShiftMath.AUTO_END_MS))
+        assertFalse("automatisch beendet", ShiftMath.canContinue(start, autoEnded = true, now = at(9, 30)))
+        assertFalse("am nächsten Tag", ShiftMath.canContinue(start, autoEnded = false, now = at(6, 0, day = 4)))
+    }
+
+    @Test
     fun `aufgerundeter Beginn gilt fuer Freunde schon als im Dienst`() {
         val now = at(5, 47)
         assertTrue(FriendsMath.isOnDuty(now + 13 * min, now))

@@ -310,6 +310,14 @@
     <string name="history_open">%1$s – Aufschlüsselung öffnen</string>
     <string name="notif_action_panne_detail">Panne erfassen</string>
 
+    <!-- Version 1.7.2: Dienstbeginn, während der letzte Dienst noch laufen könnte -->
+    <string name="continue_title">Gehört das zum vorherigen Dienst?</string>
+    <string name="continue_text">Letzter Dienst: %1$s</string>
+    <string name="continue_span">%1$s – %2$s Uhr</string>
+    <string name="continue_yes">Gehört dazu</string>
+    <string name="continue_no">Neuer Dienst</string>
+    <string name="continue_done">Weiter im Dienst seit %1$s Uhr</string>
+
     <string name="action_settings">Einstellungen</string>
     <string name="settings_title">Einstellungen</string>
     <string name="settings_pannen_title">Pannen – Unterkategorien</string>
@@ -344,7 +352,9 @@
     <string name="help_start_title">Dienstbeginn anpassen</string>
     <string name="help_start_text">Nach dem Tipp auf „Dienstbeginn“ bist du sofort im Dienst – auch für deine Freunde. Gleichzeitig fragt die App, ab wann dein Dienst zählt: genau jetzt, aufgerundet auf die nächste volle oder halbe Stunde oder abgerundet auf die vorherige.
 
-Für größere Abweichungen – etwa wenn du dich zwei Stunden zu spät angemeldet hast – gibst du die Uhrzeit frei ein. Diese Zeit gilt dann für alles: Prozentanzeige, Hinweise und das automatische Dienstende. Später änderst du sie über „Dienstbeginn ändern“ unter der Uhrzeit.</string>
+Für größere Abweichungen – etwa wenn du dich zwei Stunden zu spät angemeldet hast – gibst du die Uhrzeit frei ein. Diese Zeit gilt dann für alles: Prozentanzeige, Hinweise und das automatische Dienstende. Später änderst du sie über „Dienstbeginn ändern“ unter der Uhrzeit.
+
+Versehentlich „Dienstende“ getippt? Beim nächsten „Dienstbeginn“ fragt die App, ob er zum vorherigen Dienst gehört – dann läuft dieser samt Zählern einfach weiter.</string>
     <string name="help_categories_title">Pannen, Batterien, Mitgliedschaften</string>
     <string name="help_categories_text">Unter Einstellungen (Zahnrad oben) hakst du an, welche Unterkategorien der Pannen du zählen möchtest – zum Beispiel „Fehlfahrt“. Dann zeigt die Startseite nur noch die Summe; ein Tipp darauf öffnet die Aufschlüsselung mit einem Zähler je Unterkategorie. Jede Erfassung zählt automatisch in die Summe mit.
 

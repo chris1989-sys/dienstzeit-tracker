@@ -27,7 +27,9 @@ Spätere Versionen findet die App selbst („Update verfügbar“) und installie
 ## Funktionen
 
 - **Dienstbeginn / Dienstende** mit einem Knopf; ein versehentliches Dienstende lässt sich
-  einige Sekunden lang rückgängig machen.
+  einige Sekunden lang rückgängig machen. Wer später wieder „Dienstbeginn“ tippt, solange der
+  vorherige Dienst noch laufen könnte, wird gefragt, ob es zum vorherigen Dienst gehört – dann
+  läuft dieser samt Zählern weiter.
 - **Dienstbeginn anpassen:** Nach dem Tipp auf „Dienstbeginn“ ist man sofort im Dienst (auch
   für Freunde). Eine kurze Abfrage bietet „genau jetzt“, die nächste volle oder halbe Stunde
   (aufgerundet) und die vorherige (abgerundet) an, dazu eine freie, minutengenaue Uhrzeit –

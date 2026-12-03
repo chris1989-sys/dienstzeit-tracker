@@ -69,6 +69,8 @@ const ui = {
   working: false,
   leaving: false,
   loginBusy: false,
+  /** Beginn des vorherigen Dienstes, solange die Frage „Gehört das zum vorherigen Dienst?“ offen ist. */
+  continueFrom: null,
   pendingSince: 0,
   updateReady: false,
   shiftLockUntil: 0,
@@ -484,6 +486,8 @@ function renderDetail() {
   if (editable) note = (d.area === 'mitglieder' ? 'Jede Unterkategorie' : 'Jede Erfassung') + ' zählt automatisch in „' + a.today + '“.';
   else if (d.start === null) note = 'Gezählt wird während eines Dienstes. Ab dem nächsten Dienstbeginn zählt alles wieder von 0.';
   setText('detailNote', note);
+  // In der Historie wird nur angesehen – Unterkategorien wählt man dort nicht.
+  show('detailSettings', d.start === null);
 }
 
 function detailRow(row, area, editable, tally) {
@@ -550,6 +554,58 @@ function saveCategories(value) {
   render();
 }
 
+// ------------------------------------------------------------------ Fenster (<dialog>)
+
+/** Zeigt ein <dialog>; iPhones vor iOS 15.4 kennen es nicht – dort zeigt die App das Fenster selbst. */
+function openModal(dialog) {
+  if (typeof dialog.showModal === 'function') {
+    if (!dialog.open) dialog.showModal();
+  } else {
+    show('dialogShade', true);
+    dialog.classList.add('plain');
+    dialog.setAttribute('open', '');
+  }
+}
+
+function closeModal(dialog) {
+  if (typeof dialog.showModal === 'function') {
+    if (dialog.open) dialog.close();
+  } else {
+    dialog.removeAttribute('open');
+    dialog.classList.remove('plain');
+    show('dialogShade', false);
+  }
+}
+
+// ------------------------------------------------------------------ Zum vorherigen Dienst?
+
+/**
+ * Gehört der neue Dienstbeginn zum vorherigen Dienst? Gefragt nur, wenn der vorherige noch
+ * laufen könnte (store.continuable). „Gehört dazu“ setzt ihn samt Zählern fort, „Neuer Dienst“
+ * führt zur Abfrage, ab wann der neue zählt.
+ */
+function openContinueDialog(previous) {
+  const now = Date.now();
+  ui.continueFrom = previous.start;
+  const day = M.isSameDay(previous.start, now) ? '' : M.formatShortDate(previous.start) + ', ';
+  setText('continueText', 'Letzter Dienst: ' + day + M.formatTime(previous.start) + ' – ' + M.formatTime(previous.end) + ' Uhr');
+  openModal($('continueDialog'));
+}
+
+function onContinue(yes) {
+  closeModal($('continueDialog'));
+  const from = ui.continueFrom;
+  ui.continueFrom = null;
+  if (yes && from !== null && store.continuePrevious(from, Date.now())) {
+    sync.request();
+    toast('Weiter im Dienst seit ' + M.formatTime(from) + ' Uhr');
+    render();
+    return;
+  }
+  render();
+  openStartDialog(true);
+}
+
 // ------------------------------------------------------------------ Dienstbeginn korrigieren
 
 const START_KIND = { up: 'aufgerundet', down: 'abgerundet' };
@@ -590,26 +646,13 @@ function openStartDialog(initial) {
   $('startTime').value = M.formatTime(shift.start);
   show('startError', false);
   dialog.onclose = () => { dialog.onclose = null; };
-  if (typeof dialog.showModal === 'function') {
-    if (!dialog.open) dialog.showModal();
-  } else {
-    // iPhones vor iOS 15.4 kennen <dialog> nicht: Dort zeigt die App das Fenster selbst.
-    show('dialogShade', true);
-    dialog.classList.add('plain');
-    dialog.setAttribute('open', '');
-  }
+  openModal(dialog);
 }
 
 function closeStartDialog() {
   const dialog = $('startDialog');
   dialog.onclose = null;
-  if (typeof dialog.showModal === 'function') {
-    if (dialog.open) dialog.close();
-  } else {
-    dialog.removeAttribute('open');
-    dialog.classList.remove('plain');
-    show('dialogShade', false);
-  }
+  closeModal(dialog);
 }
 
 function applyStart(time) {
@@ -833,11 +876,14 @@ function onShiftButton() {
     });
   } else {
     hideToast();
+    // Könnte der letzte Dienst noch laufen („Dienstende“ versehentlich getippt)? Dann zuerst fragen.
+    const previous = store.continuable(now);
     store.startShift(now);
     requestPersistence();
-    sync.request(); // Der Status „im Dienst“ gilt sofort – die Abfrage korrigiert nur die Uhrzeit.
+    sync.request(); // Der Status „im Dienst“ gilt sofort – die Abfragen klären nur, wozu er gehört und ab wann er zählt.
     render();
-    openStartDialog(true);
+    if (previous) openContinueDialog(previous);
+    else openStartDialog(true);
     return;
   }
   render();
@@ -1271,6 +1317,10 @@ function bind() {
   $('settingsMitgliederGesamt').addEventListener('change', () => saveCategories({ ...store.categories(), mitglieder: true, mitgliederArten: false }));
   $('settingsMitgliederArten').addEventListener('change', () => saveCategories({ ...store.categories(), mitglieder: true, mitgliederArten: true }));
   $('startEditButton').addEventListener('click', () => openStartDialog(false));
+  $('continueYes').addEventListener('click', () => onContinue(true));
+  $('continueNo').addEventListener('click', () => onContinue(false));
+  // Nur mit einer Antwort zu schließen (Escape schließt nicht)
+  $('continueDialog').addEventListener('cancel', (event) => event.preventDefault());
   $('startClose').addEventListener('click', closeStartDialog);
   $('startTimeApply').addEventListener('click', applyStartTime);
   $('startForm').addEventListener('submit', (event) => {

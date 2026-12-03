@@ -328,6 +328,7 @@
       <div class="card">
         <h2>Dienstbeginn anpassen</h2>
         <p class="small">Nach dem Tipp auf „Dienstbeginn“ bist du sofort im Dienst – auch für deine Freunde. Gleichzeitig fragt die App, ab wann dein Dienst zählt: genau jetzt, aufgerundet auf die nächste volle oder halbe Stunde oder abgerundet auf die vorherige. Für größere Abweichungen – etwa wenn du dich zwei Stunden zu spät angemeldet hast – gibst du die Uhrzeit frei ein. Diese Zeit gilt dann für alles: Prozentanzeige, Hinweise und das automatische Dienstende. Später änderst du sie über „Dienstbeginn ändern“ unter der Uhrzeit.</p>
+        <p class="small">Versehentlich „Dienstende“ getippt? Beim nächsten „Dienstbeginn“ fragt die App, ob er zum vorherigen Dienst gehört – dann läuft dieser samt Zählern einfach weiter.</p>
       </div>
       <div class="card">
         <h2>Pannen, Batterien, Mitgliedschaften</h2>
@@ -362,6 +363,16 @@
   </div>
 
   <div id="dialogShade" class="shade" hidden></div>
+  <dialog id="continueDialog" class="dialog">
+    <form method="dialog" id="continueForm">
+      <h2>Gehört das zum vorherigen Dienst?</h2>
+      <p id="continueText"></p>
+      <div class="choice-buttons">
+        <button id="continueYes" class="button tonal" type="button">Gehört dazu</button>
+        <button id="continueNo" class="button outline" type="button">Neuer Dienst</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="startDialog" class="dialog">
     <form method="dialog" id="startForm">
       <h2>Dienstbeginn</h2>

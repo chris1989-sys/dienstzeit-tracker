@@ -68,6 +68,28 @@ class ShiftRepository(context: Context, private val dao: ShiftDao) {
         true
     }
 
+    /**
+     * Der eben begonnene Dienst [newId] gehört doch zum vorherigen [previousId] („Dienstende“ war
+     * ein Versehen): Die neue Schicht fällt weg, die vorherige läuft mit ihrem Beginn und ihren
+     * Zählern weiter – wie nach „Rückgängig“. Liefert false, wenn das nicht (mehr) geht.
+     */
+    suspend fun continuePrevious(newId: Long, previousId: Long, now: Long = System.currentTimeMillis()): Boolean = atomic {
+        val fresh = dao.getActive() ?: return@atomic false
+        if (fresh.id != newId) return@atomic false
+        val previous = dao.getById(previousId) ?: return@atomic false
+        if (previous.endMillis == null || !ShiftMath.canContinue(previous.startMillis, previous.autoEnded, now)) return@atomic false
+        dao.deleteActive(newId)
+        dao.reopen(previousId)
+        Notifications.cancelEnded(app)
+        Alarms.schedule(app, previous.startMillis)
+        ShiftService.start(app)
+        PresenceSync.request(app) // Freunde im Dienst: Status mit dem Beginn des vorherigen Dienstes
+        // Sicherung: Der Eintrag der vorherigen Schicht soll wieder aus dem Konto (sie läuft ja noch).
+        BackupSync.noteUndone(app, previous.startMillis)
+        BackupSync.request(app)
+        true
+    }
+
     /** Pannen-Zähler ohne Unterkategorie ändern (+1 / -1), nie unter 0. */
     suspend fun changePannen(delta: Int) = changeCount(Area.PANNEN, null, delta)
 
