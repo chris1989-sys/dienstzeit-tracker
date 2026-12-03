@@ -6,14 +6,23 @@ import io.github.chris1989sys.dienstzeittracker.data.Shift
 import io.github.chris1989sys.dienstzeittracker.data.ShiftDao
 import io.github.chris1989sys.dienstzeittracker.friends.PresenceSync
 import io.github.chris1989sys.dienstzeittracker.service.ShiftService
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Einzige Stelle, die Schichten startet, beendet und prüft. Jede Änderung wird sofort in die
  * Room-Datenbank geschrieben. Alle Aufrufe sind gegeneinander gesperrt, damit Oberfläche,
  * Hintergrund-Dienst und Wecker sich nicht in die Quere kommen.
+ *
+ * Die ändernden Aufrufe laufen außerdem ununterbrechbar ([NonCancellable]): Sobald ein Schritt
+ * in der Datenbank steht, folgen auch Meldung, Wecker, Status für Freunde und Sicherung. Grund:
+ * Der Hintergrund-Dienst beobachtet die Datenbank und startet seine Prüfung bei jeder Änderung
+ * neu (collectLatest). Ohne diesen Schutz brach er seine eigene Prüfung genau nach dem Vermerk
+ * "Hinweis gezeigt" ab – dann war der Hinweis abgehakt, erschien aber nie (gemessen im Emulator
+ * mit der Erinnerung "2. Pause" und dem automatischen Dienstende).
  */
 class ShiftRepository(context: Context, private val dao: ShiftDao) {
 
@@ -25,8 +34,8 @@ class ShiftRepository(context: Context, private val dao: ShiftDao) {
     val history: Flow<List<Shift>> = dao.observeHistory()
 
     /** Dienstbeginn. Liefert die neue Schicht oder null, wenn schon eine läuft. */
-    suspend fun startShift(now: Long = System.currentTimeMillis()): Shift? = mutex.withLock {
-        if (dao.getActive() != null) return@withLock null
+    suspend fun startShift(now: Long = System.currentTimeMillis()): Shift? = atomic {
+        if (dao.getActive() != null) return@atomic null
         val id = dao.insert(Shift(startMillis = now)) // Pannen-Zähler beginnt bei 0
         Notifications.cancelMilestones(app)
         Notifications.cancelEnded(app)
@@ -37,17 +46,17 @@ class ShiftRepository(context: Context, private val dao: ShiftDao) {
     }
 
     /** Dienstende von Hand. Liefert die beendete Schicht oder null, wenn keine lief. */
-    suspend fun endShift(now: Long = System.currentTimeMillis()): Shift? = mutex.withLock {
-        val shift = dao.getActive() ?: return@withLock null
+    suspend fun endShift(now: Long = System.currentTimeMillis()): Shift? = atomic {
+        val shift = dao.getActive() ?: return@atomic null
         val overdue = ShiftMath.elapsedMs(shift.startMillis, now) >= ShiftMath.AUTO_END_MS
         finish(shift, now, auto = overdue)
     }
 
     /** Nimmt ein gerade ausgelöstes Dienstende zurück (Schaltfläche "Rückgängig"). */
-    suspend fun undoEnd(id: Long): Boolean = mutex.withLock {
-        if (dao.getActive() != null) return@withLock false
-        val shift = dao.getById(id) ?: return@withLock false
-        if (shift.endMillis == null) return@withLock false
+    suspend fun undoEnd(id: Long): Boolean = atomic {
+        if (dao.getActive() != null) return@atomic false
+        val shift = dao.getById(id) ?: return@atomic false
+        if (shift.endMillis == null) return@atomic false
         dao.reopen(id)
         Notifications.cancelEnded(app)
         Alarms.schedule(app, shift.startMillis)
@@ -71,17 +80,17 @@ class ShiftRepository(context: Context, private val dao: ShiftDao) {
      * Pause). Darf beliebig oft aufgerufen werden.
      * Liefert die weiterhin laufende Schicht oder null.
      */
-    suspend fun tick(now: Long = System.currentTimeMillis()): Shift? = mutex.withLock {
-        val shift = dao.getActive() ?: return@withLock null
+    suspend fun tick(now: Long = System.currentTimeMillis()): Shift? = atomic {
+        val shift = dao.getActive() ?: return@atomic null
         val elapsed = ShiftMath.elapsedMs(shift.startMillis, now)
         val result = ShiftMath.evaluate(elapsed, shift.notifiedHalf, shift.notifiedLastHour, shift.notifiedSecondBreak)
 
         if (result.autoEnd) {
             finish(shift, shift.startMillis + ShiftMath.AUTO_END_MS, auto = true)
             Notifications.showAutoEnded(app)
-            return@withLock null
+            return@atomic null
         }
-        if (!result.markHalf && !result.markLastHour && !result.markSecondBreak) return@withLock shift
+        if (!result.markHalf && !result.markLastHour && !result.markSecondBreak) return@atomic shift
 
         dao.markNotified(
             shift.id,
@@ -94,6 +103,10 @@ class ShiftRepository(context: Context, private val dao: ShiftDao) {
         if (result.sendSecondBreak) Notifications.showSecondBreak(app)
         dao.getById(shift.id)
     }
+
+    /** Gesperrt und ununterbrechbar ausführen (siehe Klassenbeschreibung). */
+    private suspend fun <T> atomic(block: suspend () -> T): T =
+        withContext(NonCancellable) { mutex.withLock { block() } }
 
     private suspend fun finish(shift: Shift, now: Long, auto: Boolean): Shift? {
         // Nie vor dem Beginn und nie später als das automatische Dienstende (10:45 Stunden danach).
