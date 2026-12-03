@@ -22,15 +22,23 @@ import com.google.android.material.badge.ExperimentalBadgeUtils
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
+import com.google.android.material.timepicker.MaterialTimePicker
+import com.google.android.material.timepicker.TimeFormat
 import io.github.chris1989sys.dienstzeittracker.BuildConfig
 import io.github.chris1989sys.dienstzeittracker.R
 import io.github.chris1989sys.dienstzeittracker.backup.BackupPrefs
 import io.github.chris1989sys.dienstzeittracker.backup.BackupSync
 import io.github.chris1989sys.dienstzeittracker.core.Alarms
+import io.github.chris1989sys.dienstzeittracker.core.Area
+import io.github.chris1989sys.dienstzeittracker.core.CategoryPrefs
+import io.github.chris1989sys.dienstzeittracker.core.CategorySettings
+import io.github.chris1989sys.dienstzeittracker.core.TallyMath
 import io.github.chris1989sys.dienstzeittracker.core.Notifications
 import io.github.chris1989sys.dienstzeittracker.core.ShiftMath
 import io.github.chris1989sys.dienstzeittracker.data.Shift
 import io.github.chris1989sys.dienstzeittracker.databinding.ActivityMainBinding
+import io.github.chris1989sys.dienstzeittracker.databinding.DialogStartBinding
+import io.github.chris1989sys.dienstzeittracker.databinding.ItemStartChoiceBinding
 import io.github.chris1989sys.dienstzeittracker.friends.Cloud
 import io.github.chris1989sys.dienstzeittracker.friends.Friend
 import io.github.chris1989sys.dienstzeittracker.friends.FriendNotifications
@@ -62,6 +70,8 @@ class MainActivity : AppCompatActivity() {
     private var active: Shift? = null
     private var lastFinished: Shift? = null
     private var buttonShowsRunning: Boolean? = null
+    private var categorySettings = CategorySettings()
+    private var startDialog: AlertDialog? = null
 
     private var availableUpdate: UpdateChecker.Release? = null
     private var downloadedApk: File? = null
@@ -98,12 +108,22 @@ class MainActivity : AppCompatActivity() {
                     openFriends()
                     true
                 }
+                R.id.action_settings -> {
+                    startActivity(Intent(this, SettingsActivity::class.java))
+                    true
+                }
                 else -> false
             }
         }
         binding.shiftButton.setOnClickListener { onShiftButton() }
         binding.pannenMinus.setOnClickListener { changePannen(-1) }
         binding.pannenPlus.setOnClickListener { changePannen(+1) }
+        binding.mitgliederMinus.setOnClickListener { changeCount(Area.MITGLIEDER, -1) }
+        binding.mitgliederPlus.setOnClickListener { changeCount(Area.MITGLIEDER, +1) }
+        // Mit Unterkategorien öffnet ein Tipp auf die Karte die Aufschlüsselung.
+        binding.pannenCard.setOnClickListener { openCounts(Area.PANNEN) }
+        binding.mitgliederCard.setOnClickListener { openCounts(Area.MITGLIEDER) }
+        binding.startEditButton.setOnClickListener { active?.let { showStartDialog(it.startMillis, initial = false) } }
         binding.historyButton.setOnClickListener { startActivity(Intent(this, HistoryActivity::class.java)) }
         binding.updateCheckButton.setOnClickListener { checkForUpdate(manual = true) }
         binding.updateButton.setOnClickListener { onUpdateButton() }
@@ -145,6 +165,12 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 launch {
+                    CategoryPrefs.flow(this@MainActivity).collect {
+                        categorySettings = it
+                        render()
+                    }
+                }
+                launch {
                     // Beim Öffnen: laufende Schicht prüfen, Dienst und Wecker sicherstellen.
                     repository.tick()?.let {
                         Alarms.schedule(applicationContext, it.startMillis)
@@ -169,8 +195,10 @@ class MainActivity : AppCompatActivity() {
             try {
                 if (active == null) {
                     Notifications.cancelAutoEnded(this@MainActivity)
-                    repository.startShift()
+                    // Der Dienst (und der Status für Freunde) gilt sofort – die Abfrage korrigiert nur die Uhrzeit.
+                    val started = repository.startShift()
                     if (!Notifications.areEnabled(this@MainActivity)) showNotificationsOffHint()
+                    started?.let { showStartDialog(it.startMillis, initial = true) }
                 } else {
                     repository.endShift()?.let { showUndo(it) }
                 }
@@ -183,6 +211,138 @@ class MainActivity : AppCompatActivity() {
 
     private fun changePannen(delta: Int) {
         lifecycleScope.launch { repository.changePannen(delta) }
+    }
+
+    private fun changeCount(area: Area, delta: Int) {
+        lifecycleScope.launch { repository.changeCount(area, null, delta) }
+    }
+
+    private fun openCounts(area: Area) {
+        if (categorySettings.detailMode(area)) startActivity(CountsActivity.intent(this, area))
+    }
+
+    // ------------------------------------------------------- Dienstbeginn korrigieren
+
+    /**
+     * Abfrage zum Dienstbeginn: Schnellauswahl (genau, aufgerundet, abgerundet) und freie
+     * Uhrzeit. [initial] = direkt nach dem Tipp auf „Dienstbeginn“ (der Dienst läuft da schon).
+     */
+    private fun showStartDialog(base: Long, initial: Boolean) {
+        if (isFinishing || isDestroyed) return
+        startDialog?.dismiss()
+        val view = DialogStartBinding.inflate(layoutInflater)
+        view.startText.setText(if (initial) R.string.start_dialog_text_initial else R.string.start_dialog_text)
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.start_dialog_title)
+            .setView(view.root)
+            .setPositiveButton(R.string.start_keep, null)
+            .create()
+        val now = System.currentTimeMillis()
+        val previousEnd = lastFinished?.endMillis
+        for (choice in ShiftMath.startChoices(base)) {
+            val kind = when (choice.kind) {
+                ShiftMath.StartKind.EXACT -> if (initial) R.string.start_choice_exact_initial else R.string.start_choice_exact
+                ShiftMath.StartKind.UP -> R.string.start_choice_up
+                ShiftMath.StartKind.DOWN -> R.string.start_choice_down
+            }
+            val button = ItemStartChoiceBinding.inflate(layoutInflater, view.startChoices, false).root
+            button.text = getString(R.string.start_choice_time, ShiftFormat.time(choice.time)) + " · " + getString(kind)
+            button.tag = choice.kind.name
+            if (choice.kind != ShiftMath.StartKind.EXACT) {
+                button.isEnabled = ShiftMath.checkStart(choice.time, now, previousEnd) == null
+            }
+            button.setOnClickListener { applyStart(choice.time, dialog, view) }
+            view.startChoices.addView(button)
+        }
+        view.startOther.setOnClickListener { pickStartTime(base, dialog, view) }
+        dialog.setOnDismissListener { if (startDialog === dialog) startDialog = null }
+        startDialog = dialog
+        dialog.show()
+    }
+
+    private fun applyStart(time: Long, dialog: AlertDialog, view: DialogStartBinding) {
+        lifecycleScope.launch {
+            val before = active?.startMillis
+            val problem = repository.correctStart(time)
+            if (problem != null) {
+                view.startError.text = startProblemText(problem)
+                view.startError.isVisible = true
+                return@launch
+            }
+            dialog.dismiss()
+            if (before != time) {
+                Snackbar.make(binding.root, getString(R.string.start_done, ShiftFormat.time(time)), Snackbar.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    /** Freie, minutengenaue Eingabe – für größere Abweichungen. */
+    private fun pickStartTime(base: Long, dialog: AlertDialog, view: DialogStartBinding) {
+        val calendar = java.util.Calendar.getInstance().apply { timeInMillis = base }
+        val picker = MaterialTimePicker.Builder()
+            .setTimeFormat(TimeFormat.CLOCK_24H)
+            .setHour(calendar.get(java.util.Calendar.HOUR_OF_DAY))
+            .setMinute(calendar.get(java.util.Calendar.MINUTE))
+            .setTitleText(R.string.start_picker_title)
+            .setInputMode(MaterialTimePicker.INPUT_MODE_KEYBOARD)
+            .build()
+        picker.addOnPositiveButtonClickListener {
+            applyStart(ShiftMath.resolveClock(picker.hour, picker.minute, System.currentTimeMillis()), dialog, view)
+        }
+        picker.show(supportFragmentManager, "dienstbeginn")
+    }
+
+    private fun startProblemText(problem: ShiftMath.StartProblem): String = when (problem) {
+        ShiftMath.StartProblem.ZUKUNFT -> getString(R.string.start_problem_future)
+        ShiftMath.StartProblem.ZU_FRUEH -> getString(R.string.start_problem_past)
+        ShiftMath.StartProblem.UEBERSCHNEIDUNG -> getString(R.string.start_problem_overlap, ShiftFormat.time(lastFinished?.endMillis ?: 0L))
+        ShiftMath.StartProblem.KEIN_DIENST -> getString(R.string.start_problem_none)
+    }
+
+    /**
+     * Zähler-Karte eines Bereichs. Ohne Unterkategorien: − und + wie bisher. Mit Unterkategorien:
+     * nur die Summe; ein Tipp auf die Karte öffnet die Aufschlüsselung.
+     */
+    private fun renderCounter(
+        area: Area,
+        source: Shift?,
+        running: Boolean,
+        card: com.google.android.material.card.MaterialCardView,
+        count: android.widget.TextView,
+        minus: android.view.View,
+        plus: android.view.View,
+        hint: android.widget.TextView,
+        title: Int,
+    ) {
+        val detail = categorySettings.detailMode(area)
+        val value = source?.tally()?.total(area) ?: 0
+        count.text = if (detail) "$value ›" else value.toString()
+        minus.isVisible = !detail
+        plus.isVisible = !detail
+        minus.isEnabled = running && value > 0
+        plus.isEnabled = running && value < TallyMath.COUNT_MAX
+        card.isClickable = detail
+        card.isFocusable = detail
+        card.contentDescription = if (detail) getString(R.string.counter_open, getString(title), value) else null
+        hint.setText(
+            when {
+                running && detail -> R.string.counter_hint_detail_running
+                running -> R.string.pannen_hint_running
+                detail -> R.string.counter_hint_detail_idle
+                else -> R.string.pannen_hint_idle
+            }
+        )
+    }
+
+    private fun renderCounters(source: Shift?, running: Boolean) {
+        renderCounter(
+            Area.PANNEN, source, running, binding.pannenCard, binding.pannenCount,
+            binding.pannenMinus, binding.pannenPlus, binding.pannenHint, R.string.pannen_title,
+        )
+        renderCounter(
+            Area.MITGLIEDER, source, running, binding.mitgliederCard, binding.mitgliederCount,
+            binding.mitgliederMinus, binding.mitgliederPlus, binding.mitgliederHint, R.string.mitglieder_title,
+        )
     }
 
     private fun showUndo(ended: Shift) {
@@ -210,10 +370,19 @@ class MainActivity : AppCompatActivity() {
         val percent = ShiftMath.percent(elapsed)
         val overtime = ShiftMath.isOvertime(elapsed)
 
-        binding.statusText.text = getString(R.string.status_running, ShiftFormat.time(shift.startMillis))
+        // Aufgerundeter Beginn, der noch bevorsteht
+        val ahead = shift.startMillis > now
+        binding.statusText.text = getString(
+            if (ahead) R.string.status_upcoming else R.string.status_running,
+            ShiftFormat.time(shift.startMillis),
+        )
+        binding.startEditButton.isVisible = true
         binding.percentText.text = getString(R.string.percent_value, percent)
         binding.percentText.setTextColor(percentColor(overtime))
-        binding.timeText.text = if (overtime) {
+        binding.timeText.text = if (ahead) {
+            val minutes = (shift.startMillis - now + ShiftMath.MINUTE_MS - 1) / ShiftMath.MINUTE_MS
+            getString(R.string.time_upcoming, ShiftMath.formatDuration(minutes * ShiftMath.MINUTE_MS))
+        } else if (overtime) {
             getString(
                 R.string.time_over,
                 ShiftMath.formatDuration(elapsed),
@@ -231,15 +400,13 @@ class MainActivity : AppCompatActivity() {
         )
         styleShiftButton(running = true)
 
-        binding.pannenCount.text = shift.pannen.toString()
-        binding.pannenMinus.isEnabled = shift.pannen > 0
-        binding.pannenPlus.isEnabled = true
-        binding.pannenHint.setText(R.string.pannen_hint_running)
+        renderCounters(shift, running = true)
     }
 
     private fun renderIdle() {
         val last = lastFinished
         binding.statusText.setText(R.string.status_idle)
+        binding.startEditButton.isVisible = false
         binding.percentText.text = getString(R.string.percent_value, 0)
         binding.percentText.setTextColor(percentColor(overtime = false))
         binding.timeText.text = if (last?.endMillis != null) {
@@ -256,11 +423,8 @@ class MainActivity : AppCompatActivity() {
         binding.infoText.setText(R.string.info_idle)
         styleShiftButton(running = false)
 
-        // Der Zähler zeigt bis zum nächsten Dienstbeginn den Stand der letzten Schicht.
-        binding.pannenCount.text = (last?.pannen ?: 0).toString()
-        binding.pannenMinus.isEnabled = false
-        binding.pannenPlus.isEnabled = false
-        binding.pannenHint.setText(R.string.pannen_hint_idle)
+        // Die Zähler zeigen bis zum nächsten Dienstbeginn den Stand der letzten Schicht.
+        renderCounters(last, running = false)
     }
 
     private fun percentColor(overtime: Boolean): Int = if (overtime) {
@@ -302,6 +466,8 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         backupNotice?.dismiss()
         backupNotice = null
+        startDialog?.dismiss()
+        startDialog = null
         super.onDestroy()
     }
 

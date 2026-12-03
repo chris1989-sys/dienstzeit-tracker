@@ -45,6 +45,44 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
+            <!-- Dienstbeginn anpassen -->
+            <com.google.android.material.card.MaterialCardView style="@style/HelpCard">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        style="@style/HelpTitle"
+                        android:text="@string/help_start_title" />
+
+                    <TextView
+                        style="@style/HelpText"
+                        android:text="@string/help_start_text" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Pannen, Mitgliedschaften, Unterkategorien -->
+            <com.google.android.material.card.MaterialCardView style="@style/HelpCard">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        style="@style/HelpTitle"
+                        android:text="@string/help_categories_title" />
+
+                    <TextView
+                        style="@style/HelpText"
+                        android:text="@string/help_categories_text" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
             <!-- Benachrichtigungen -->
             <com.google.android.material.card.MaterialCardView style="@style/HelpCard">
 

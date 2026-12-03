@@ -42,9 +42,22 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
+                android:minHeight="32dp"
+                android:gravity="center_vertical"
                 android:textAppearance="?attr/textAppearanceBodyMedium"
                 android:textStyle="bold" />
         </LinearLayout>
+
+        <!-- Mitgliedschaften (mit Unterkategorien antippbar, wie die Pannen) -->
+        <TextView
+            android:id="@+id/mitgliederText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:minHeight="32dp"
+            android:gravity="center_vertical"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/autoText"

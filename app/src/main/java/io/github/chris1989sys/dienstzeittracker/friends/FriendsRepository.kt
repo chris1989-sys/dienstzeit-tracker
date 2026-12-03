@@ -283,6 +283,7 @@ class FriendsRepository {
             "profiles/$uid" to null,
             "users/$uid" to null,
             "history/$uid" to null,
+            "settings/$uid" to null,
             "shift/$uid" to null,
         )
         if (code != null) {

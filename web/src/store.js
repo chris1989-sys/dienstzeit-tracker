@@ -8,21 +8,29 @@
 // dieser Stand im Speicher des Browsers (localStorage).
 //
 // Dieses Modul kennt weder Firebase noch die Oberfläche; so lässt es sich mit Node testen.
-import { AUTO_END_MS, HALF_MS, LAST_HOUR_MS, SECOND_BREAK_MS, PANNEN_MAX, evaluate } from './shiftmath.js';
+import {
+  AUTO_END_MS, HALF_MS, LAST_HOUR_MS, SECOND_BREAK_MS, PANNEN_MAX, START_FUTURE_MS, evaluate, checkStart,
+} from './shiftmath.js';
 import { desiredStatus, notifyMode } from './friendsmath.js';
+import {
+  readTally, cloudTally, sameTally, changeTally, readCategories, sameCategories, cloudCategories, emptyCategories,
+} from './tally.js';
 
 export const STORAGE_KEY = 'dz.state.v1';
 
 export function emptyState() {
   return {
     v: 1,
-    /** Laufender Dienst: { start, pannen, updatedAt } oder null. */
+    /**
+     * Laufender Dienst: { start, pannen, pannenDetail, mitglieder, mitgliederDetail, sepa,
+     * updatedAt } oder null. „start“ ist der offizielle (gegebenenfalls korrigierte) Dienstbeginn.
+     */
     shift: null,
     /** Der laufende Dienst (oder sein Ende) ist noch nicht im Konto angekommen. */
     shiftDirty: false,
     /** Uhrzeit der letzten eigenen Änderung am laufenden Dienst (Beginn, Zähler, Ende). */
     shiftChangedAt: 0,
-    /** Abgeschlossene Schichten: Dienstbeginn → { start, end, pannen, auto?, dirty? }. */
+    /** Abgeschlossene Schichten: Dienstbeginn → { start, end, Zähler…, auto?, dirty? }. */
     history: {},
     /** Dienstbeginne, deren Sicherung im Konto wieder gelöscht werden muss (nach „Rückgängig“). */
     deletes: [],
@@ -36,6 +44,11 @@ export function emptyState() {
     /** Benachrichtigungs-Wunsch: always | onDuty | off. */
     notify: 'always',
     notifyDirty: false,
+    /**
+     * Welche Unterkategorien gezählt werden: { pannen: [...], mitglieder: [...], sepa,
+     * updatedAt, dirty }. updatedAt = Moment der letzten Änderung auf diesem Gerät (0 = nie).
+     */
+    categories: { ...emptyCategories(), updatedAt: 0, dirty: false },
     /** Dienstbeginn, mit dem dieses Gerät zuletzt den Status „im Dienst“ gesetzt hat. */
     statusSince: null,
     /** Zuletzt gesehene Angaben des eigenen Kontos (für die Anzeige ohne Verbindung): { code, name }. */
@@ -58,17 +71,28 @@ function isShift(value) {
     Number.isInteger(value.updatedAt);
 }
 
+/** Laufender Dienst in seiner festen Form. */
+function shiftOf(value, updatedAt = value.updatedAt) {
+  return { start: value.start, ...readTally(value), updatedAt };
+}
+
+/** Abgeschlossene Schicht in ihrer festen Form (ohne den lokalen Merker). */
+function entryOf(value) {
+  const entry = { start: value.start, end: value.end, ...readTally(value) };
+  if (value.auto === true) entry.auto = true;
+  return entry;
+}
+
 /** Bringt einen gelesenen Stand in Ordnung (unbekannte oder kaputte Teile fallen weg). */
 export function sanitize(raw) {
   const state = emptyState();
   if (!raw || typeof raw !== 'object' || raw.v !== 1) return state;
-  if (isShift(raw.shift)) state.shift = { start: raw.shift.start, pannen: raw.shift.pannen, updatedAt: raw.shift.updatedAt };
+  if (isShift(raw.shift)) state.shift = shiftOf(raw.shift);
   state.shiftDirty = raw.shiftDirty === true;
   state.shiftChangedAt = Number.isInteger(raw.shiftChangedAt) ? raw.shiftChangedAt : 0;
   for (const [key, value] of Object.entries(raw.history && typeof raw.history === 'object' ? raw.history : {})) {
     if (!isEntry(key, value)) continue;
-    const entry = { start: value.start, end: value.end, pannen: value.pannen };
-    if (value.auto === true) entry.auto = true;
+    const entry = entryOf(value);
     if (value.dirty === true) entry.dirty = true;
     state.history[key] = entry;
   }
@@ -86,6 +110,13 @@ export function sanitize(raw) {
   state.visibleDirty = raw.visibleDirty === true;
   state.notify = notifyMode(raw.notify);
   state.notifyDirty = raw.notifyDirty === true;
+  if (raw.categories && typeof raw.categories === 'object') {
+    state.categories = {
+      ...readCategories(raw.categories),
+      updatedAt: Number.isInteger(raw.categories.updatedAt) && raw.categories.updatedAt > 0 ? raw.categories.updatedAt : 0,
+      dirty: raw.categories.dirty === true,
+    };
+  }
   state.statusSince = Number.isInteger(raw.statusSince) ? raw.statusSince : null;
   if (raw.account && typeof raw.account === 'object') {
     state.account = {
@@ -105,18 +136,28 @@ export function sanitize(raw) {
 
 /** Was in der Datenbank zu einer abgeschlossenen Schicht steht (ohne den lokalen Merker). */
 export function cloudEntry(entry) {
-  const value = { start: entry.start, end: entry.end, pannen: entry.pannen };
+  const value = { start: entry.start, end: entry.end, ...cloudTally(entry) };
   if (entry.auto) value.auto = true;
   return value;
 }
 
+/** Was in der Datenbank zum laufenden Dienst steht. */
+export function cloudShift(shift) {
+  return { start: shift.start, ...cloudTally(shift), updatedAt: shift.updatedAt };
+}
+
 function sameEntry(a, b) {
-  return !!a && !!b && a.start === b.start && a.end === b.end && a.pannen === b.pannen && !!a.auto === !!b.auto;
+  return !!a && !!b && a.start === b.start && a.end === b.end && !!a.auto === !!b.auto && sameTally(a, b);
 }
 
 function sameShift(a, b) {
   if (!a || !b) return !a && !b;
-  return a.start === b.start && a.pannen === b.pannen && a.updatedAt === b.updatedAt;
+  return a.start === b.start && a.updatedAt === b.updatedAt && sameTally(a, b);
+}
+
+/** Zeitpunkt einer Änderung am laufenden Dienst – nie mehr als 30 Minuten vor seinem Beginn. */
+function changedAt(now, start) {
+  return Math.max(now, start - START_FUTURE_MS);
 }
 
 /**
@@ -168,12 +209,40 @@ export class Store {
   startShift(now) {
     const s = this.state;
     if (s.shift) return null;
-    s.shift = { start: now, pannen: 0, updatedAt: now }; // Pannen-Zähler beginnt bei 0
+    s.shift = shiftOf({ start: now }, now); // alle Zähler beginnen bei 0
     s.shiftDirty = true;
     s.shiftChangedAt = now;
     s.hints = { start: now, half: false, lastHour: false, secondBreak: false };
     this.save();
     return s.shift;
+  }
+
+  /**
+   * Legt den offiziellen Dienstbeginn des laufenden Dienstes fest (Schnellauswahl oder freie
+   * Eingabe). Liefert null, wenn es geklappt hat, sonst den Grund (siehe shiftmath.checkStart)
+   * bzw. 'kein-dienst'. Hinweise, die zum neuen Beginn noch nicht fällig sind, kommen später
+   * (wieder); was schon gemeldet und weiterhin fällig ist, wird nicht wiederholt.
+   */
+  correctStart(start, now) {
+    const s = this.state;
+    if (!s.shift) return 'kein-dienst';
+    const last = this.lastFinished();
+    const problem = checkStart(start, now, last ? last.end : null);
+    if (problem) return problem;
+    if (start === s.shift.start) return null;
+    const old = s.hints && s.hints.start === s.shift.start ? s.hints : null;
+    const elapsed = Math.max(0, now - start);
+    s.hints = {
+      start,
+      half: !!old && old.half && elapsed >= HALF_MS,
+      lastHour: !!old && old.lastHour && elapsed >= LAST_HOUR_MS,
+      secondBreak: !!old && old.secondBreak && elapsed >= SECOND_BREAK_MS,
+    };
+    s.shift = shiftOf({ ...s.shift, start }, changedAt(now, start));
+    s.shiftDirty = true;
+    s.shiftChangedAt = now;
+    this.save();
+    return null;
   }
 
   /** Dienstende. Liefert den Eintrag der abgeschlossenen Schicht oder null, wenn keine lief. */
@@ -183,7 +252,7 @@ export class Store {
     if (!shift) return null;
     // Nie vor dem Beginn und nie später als das automatische Dienstende (10:45 Stunden danach).
     const end = Math.min(Math.max(now, shift.start), shift.start + AUTO_END_MS);
-    const entry = { start: shift.start, end, pannen: shift.pannen, dirty: true };
+    const entry = { start: shift.start, end, ...readTally(shift), dirty: true };
     if (auto || end - shift.start >= AUTO_END_MS) entry.auto = true;
     s.history[String(shift.start)] = entry;
     s.deletes = s.deletes.filter((start) => start !== shift.start);
@@ -203,7 +272,7 @@ export class Store {
     delete s.history[String(start)];
     // Die Sicherung dieses Eintrags im Konto muss wieder weg (falls sie schon angekommen ist).
     if (!s.deletes.includes(start)) s.deletes.push(start);
-    s.shift = { start, pannen: entry.pannen, updatedAt: now };
+    s.shift = shiftOf(entry, changedAt(now, start));
     s.shiftDirty = true;
     s.shiftChangedAt = now;
     // Was vor dem Dienstende schon fällig war, wird nicht noch einmal gemeldet – alles Spätere schon.
@@ -214,17 +283,25 @@ export class Store {
     return true;
   }
 
-  /** Pannen-Zähler des laufenden Dienstes ändern (+1 / -1), nie unter 0. */
-  changePannen(delta, now) {
+  /**
+   * Einen Zähler des laufenden Dienstes um +1 / −1 ändern (siehe tally.changeTally):
+   * `area` = 'pannen' | 'mitglieder' | 'sepa', `key` = Unterkategorie oder null.
+   */
+  changeCount(area, key, delta, now) {
     const s = this.state;
     if (!s.shift) return false;
-    const next = Math.min(PANNEN_MAX, Math.max(0, s.shift.pannen + delta));
-    if (next === s.shift.pannen) return false;
-    s.shift = { start: s.shift.start, pannen: next, updatedAt: Math.max(now, s.shift.start) };
+    const next = changeTally(s.shift, area, key, delta);
+    if (!next) return false;
+    s.shift = { start: s.shift.start, ...next, updatedAt: changedAt(now, s.shift.start) };
     s.shiftDirty = true;
     s.shiftChangedAt = now;
     this.save();
     return true;
+  }
+
+  /** Pannen-Zähler ohne Unterkategorie (+1 / −1), nie unter 0. */
+  changePannen(delta, now) {
+    return this.changeCount('pannen', null, delta, now);
   }
 
   /**
@@ -275,6 +352,62 @@ export class Store {
     return Object.values(this.state.history).sort((a, b) => b.start - a.start);
   }
 
+  // ---------------------------------------------------------------- Einstellungen: Unterkategorien
+
+  /** Welche Unterkategorien gezählt werden (ohne Merker). */
+  categories() {
+    return readCategories(this.state.categories);
+  }
+
+  /** Neue Auswahl auf diesem Gerät (Zeitpunkt der Änderung = jetzt). */
+  setCategories(value, now) {
+    const s = this.state;
+    const next = readCategories(value);
+    if (sameCategories(next, s.categories)) return false;
+    s.categories = { ...next, updatedAt: Math.max(now, s.categories.updatedAt + 1), dirty: true };
+    this.save();
+    return true;
+  }
+
+  /**
+   * Stand aus dem Konto (Inhalt von /settings/<uid> oder null). Die jüngere Änderung gewinnt –
+   * gemessen an der Uhr des Geräts, auf dem sie gemacht wurde. Fehlt der Eintrag im Konto, wird
+   * die eigene Auswahl (falls es eine gibt) wieder gesichert.
+   */
+  applyRemoteCategories(remote) {
+    const s = this.state;
+    const local = s.categories;
+    const at = remote && typeof remote === 'object' && Number.isInteger(remote.updatedAt) ? remote.updatedAt : 0;
+    if (at === 0) {
+      if (local.updatedAt > 0 && !local.dirty) {
+        s.categories = { ...local, dirty: true };
+        this.save();
+      }
+      return;
+    }
+    if (at > local.updatedAt || (at === local.updatedAt && !sameCategories(remote, local) && !local.dirty)) {
+      s.categories = { ...readCategories(remote), updatedAt: at, dirty: false };
+      this.save();
+    } else if (at === local.updatedAt && local.dirty && sameCategories(remote, local)) {
+      s.categories = { ...local, dirty: false };
+      this.save();
+    }
+  }
+
+  /** Diese Auswahl ist im Konto angekommen (nur abhaken, wenn sie seitdem gleich geblieben ist). */
+  confirmCategories(sent) {
+    const s = this.state;
+    if (!s.categories.dirty || sent.updatedAt !== s.categories.updatedAt || !sameCategories(sent, s.categories)) return;
+    s.categories = { ...s.categories, dirty: false };
+    this.save();
+  }
+
+  /** Was unter /settings/<uid> stehen soll – oder null, wenn hier nie etwas gewählt wurde. */
+  cloudCategories() {
+    const c = this.state.categories;
+    return c.updatedAt > 0 ? cloudCategories(c, c.updatedAt) : null;
+  }
+
   // ---------------------------------------------------------------- Konto
 
   /**
@@ -296,6 +429,7 @@ export class Store {
     for (const entry of Object.values(s.history)) entry.dirty = true;
     s.deletes = [];
     s.shiftDirty = !!s.shift;
+    s.categories = { ...s.categories, dirty: s.categories.updatedAt > 0 };
     s.statusSince = null;
     s.account = null;
     s.visibleDirty = false;
@@ -378,7 +512,7 @@ export class Store {
    */
   reconcileShift(remote) {
     const s = this.state;
-    const there = isShift(remote) ? { start: remote.start, pannen: remote.pannen, updatedAt: remote.updatedAt } : null;
+    const there = isShift(remote) ? shiftOf(remote) : null;
     const adopt = () => {
       const startChanged = !s.shift || !there || s.shift.start !== there.start;
       s.shift = there;
@@ -403,7 +537,7 @@ export class Store {
         this.save();
         return { action: 'none' };
       }
-      return { action: 'set', value: { ...s.shift } };
+      return { action: 'set', value: cloudShift(s.shift) };
     }
     // Hier wurde der Dienst beendet.
     if (there && there.updatedAt > s.shiftChangedAt) return adopt(); // danach kam woanders noch eine Eingabe
@@ -465,7 +599,7 @@ export class Store {
       if (runningStart !== null && value.start === runningStart) continue;
       const local = s.history[key];
       if (local && (local.dirty || sameEntry(local, value))) continue;
-      s.history[key] = cloudEntry(value);
+      s.history[key] = entryOf(value);
       if (!local) added += 1;
       changed = true;
       // Der hier noch laufende Dienst wurde woanders beendet (anderes Gerät oder automatisches Dienstende).
@@ -517,6 +651,7 @@ export class Store {
   hasPending(now) {
     const s = this.state;
     if (s.shiftDirty || s.deletes.length > 0 || s.visibleDirty || s.notifyDirty) return true;
+    if (s.categories.dirty && s.categories.updatedAt > 0) return true;
     if (Object.values(s.history).some((entry) => entry.dirty)) return true;
     if (this.accountComplete() && this.wantedStatus(now) !== s.statusSince) return true;
     return false;

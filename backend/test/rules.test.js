@@ -317,6 +317,9 @@ test('Status: nur gueltige Inhalte', async () => {
   await assertSucceeds(a.ref('status/anna').set({ state: 'onDuty', since: now - 9 * HOUR }));
   await assertSucceeds(a.ref('status/anna').set({ state: 'onDuty', since: now - 10.5 * HOUR })); // endet erst nach 10:45 Std.
   await assertSucceeds(a.ref('status/anna').set({ state: 'onDuty', since: now + 5 * 60 * 1000 }));
+  // aufgerundeter Dienstbeginn (bis 30 Minuten) plus 15 Minuten Uhren-Toleranz
+  await assertSucceeds(a.ref('status/anna').set({ state: 'onDuty', since: now + 44 * 60 * 1000 }));
+  await assertFails(a.ref('status/anna').set({ state: 'onDuty', since: now + 46 * 60 * 1000 }));
   await assertFails(a.ref('status/anna').set({ state: 'onDuty', since: now + HOUR }));
   await assertFails(a.ref('status/anna').set({ state: 'onDuty', since: now - 11.1 * HOUR }));
   await assertFails(a.ref('status/anna').set({ state: 'frei', since: now }));
@@ -379,9 +382,11 @@ test('Konto loeschen: ein Schritt entfernt alles, was dem Nutzer gehoert', async
   const start = Date.now() - 2 * HOUR;
   await assertSucceeds(db('anna').ref('shift/anna').set({ start, pannen: 1, updatedAt: start }));
   await assertSucceeds(db('anna').ref('history/anna/' + (start - 24 * HOUR)).set({ start: start - 24 * HOUR, end: start - 16 * HOUR, pannen: 3 }));
+  await assertSucceeds(db('anna').ref('settings/anna').set({ pannen: { fehlfahrt: true }, sepa: true, updatedAt: start }));
 
   await assertSucceeds(db('anna').ref().update({
     'status/anna': null,
+    'settings/anna': null,
     'shift/anna': null,
     'history/anna': null,
     'profiles/anna': null,
@@ -433,6 +438,45 @@ test('Laufender Dienst: Zeiten kommen vom Geraet und duerfen spaeter eintreffen'
   await assertSucceeds(db('anna').ref('shift/anna').set(shiftAt(now - 10.7 * HOUR)));       // laeuft bis 10:45 Std.
   // leicht vorgehende Uhr wird geduldet
   await assertSucceeds(db('anna').ref('shift/anna').set(shiftAt(now + 10 * 60 * 1000)));
+  // Dienstbeginn auf die naechste halbe Stunde aufgerundet: Beginn bis 30 Minuten nach der Eingabe
+  await assertSucceeds(db('anna').ref('shift/anna').set(shiftAt(now + 29 * 60 * 1000, { updatedAt: now })));
+  // ... und dazu eine vorgehende Uhr des Geraets
+  await assertSucceeds(db('anna').ref('shift/anna').set(shiftAt(now + 40 * 60 * 1000, { updatedAt: now + 10 * 60 * 1000 })));
+  // nachtraeglich um Stunden frueher gelegt (zu spaet angemeldet)
+  await assertSucceeds(db('anna').ref('shift/anna').set(shiftAt(now - 2 * HOUR, { updatedAt: now })));
+});
+
+test('Laufender Dienst: Zaehler fuer Unterkategorien, Mitgliedschaften und SEPA', async () => {
+  const now = Date.now();
+  const full = shiftAt(now - HOUR, {
+    pannen: 5,
+    pannenDetail: { weiterfahrt: 2, abschleppenPhz: 1, batterien: 1 },
+    mitglieder: 4,
+    mitgliederDetail: { kind: 1, plusPartner: 2, upgradePremium: 1 },
+    sepa: 3,
+    updatedAt: now,
+  });
+  await assertSucceeds(db('anna').ref('shift/anna').set(full));
+  assert.deepStrictEqual((await read(db('anna'), 'shift/anna')).val(), full);
+  await assertSucceeds(db('anna').ref('shift/anna').set(shiftAt(now, { mitglieder: 0, sepa: 0 })));
+  const bad = [
+    { pannenDetail: { werkstatt: 1 } },                  // unbekannte Unterkategorie
+    { pannenDetail: { kind: 1 } },                       // Mitgliedschaft unter Pannen
+    { mitgliederDetail: { weiterfahrt: 1 } },
+    { pannenDetail: { fehlfahrt: 0 } },                  // leere Zaehler werden weggelassen
+    { pannenDetail: { fehlfahrt: -1 } },
+    { pannenDetail: { fehlfahrt: 1000 } },
+    { pannenDetail: { fehlfahrt: 1.5 } },
+    { pannenDetail: { fehlfahrt: '1' } },
+    { pannenDetail: 3 },
+    { mitglieder: -1 },
+    { mitglieder: 1000 },
+    { mitglieder: 2.5 },
+    { sepa: -1 },
+    { sepa: 1000 },
+    { sepa: true },
+  ];
+  for (const more of bad) await assertFails(db('anna').ref('shift/anna').set(shiftAt(now, more)));
 });
 
 test('Laufender Dienst: unsinnige Angaben werden abgelehnt', async () => {
@@ -444,7 +488,8 @@ test('Laufender Dienst: unsinnige Angaben werden abgelehnt', async () => {
     shiftAt(now, { pannen: 1000 }),
     shiftAt(now, { pannen: 1.5 }),
     shiftAt(now, { pannen: '3' }),
-    shiftAt(now, { updatedAt: now - 1000 }),              // Aenderung vor dem Dienstbeginn
+    shiftAt(now, { updatedAt: now - 31 * 60 * 1000 }),       // Eingabe mehr als 30 Minuten vor dem Beginn
+    shiftAt(now + 50 * 60 * 1000, { updatedAt: now + 10 * 60 * 1000 }), // Beginn zu weit in der Zukunft
     shiftAt(now - HOUR, { updatedAt: now + HOUR }),       // Aenderung in der Zukunft
     shiftAt(now, { name: 'Anna' }),                       // unbekanntes Feld
     { start: now, pannen: 0 },                            // unvollstaendig
@@ -511,4 +556,67 @@ test('Sicherung: unsinnige Eintraege werden abgelehnt', async () => {
   await assertSucceeds(ref(start).set(entry(start, 10.5)));
   await assertSucceeds(ref(start).set(entry(start, 10.75, { auto: true })));  // genau 10:45 Stunden
   await assertSucceeds(ref(start).set(entry(start, 0)));                      // sofort wieder beendet
+  const later = Date.now() + 25 * 60 * 1000;
+  await assertSucceeds(ref(later).set(entry(later, 0)));                      // beendet, bevor der aufgerundete Beginn erreicht war
+  const tooLate = Date.now() + 50 * 60 * 1000;
+  await assertFails(ref(tooLate).set(entry(tooLate, 0)));
+});
+
+test('Sicherung: Zaehler fuer Unterkategorien, Mitgliedschaften und SEPA', async () => {
+  const start = Date.now() - DAY;
+  const ref = db('anna').ref('history/anna/' + start);
+  const full = entry(start, 8, {
+    pannen: 4,
+    pannenDetail: { weiterfahrtBeschraenkt: 1, keineAktion: 1, selbstGeschleppt: 1, blSchutzbrief: 1 },
+    mitglieder: 9,
+    mitgliederDetail: { basisEinzel: 1, basisPartner: 1, plusEinzel: 1, premiumEinzel: 1, premiumPartner: 1, upgradePlus: 4 },
+    sepa: 2,
+    auto: true,
+  });
+  await assertSucceeds(ref.set(full));
+  assert.deepStrictEqual((await read(db('anna'), 'history/anna/' + start)).val(), full);
+  await assertFails(ref.set(entry(start, 8, { pannenDetail: { abschleppen: 1 } })));
+  await assertFails(ref.set(entry(start, 8, { mitgliederDetail: { premium: 1 } })));
+  await assertFails(ref.set(entry(start, 8, { mitglieder: 1000 })));
+  await assertFails(ref.set(entry(start, 8, { sepa: -2 })));
+  await assertFails(ref.set(entry(start, 8, { pannenDetail: { fehlfahrt: 0 } })));
+});
+
+// ------------------------------------------------------------------ Einstellungen (Unterkategorien)
+
+const settings = (more = {}) => ({ pannen: { weiterfahrt: true, batterien: true }, mitglieder: { kind: true }, sepa: true, updatedAt: Date.now(), ...more });
+
+test('Einstellungen (Unterkategorien): nur der Nutzer selbst liest und schreibt', async () => {
+  await threeUsers();
+  const value = settings();
+  await assertSucceeds(db('anna').ref('settings/anna').set(value));
+  assert.deepStrictEqual((await read(db('anna'), 'settings/anna')).val(), value);
+  for (const other of [db('ben'), db('cem'), anon()]) {
+    await assertFails(read(other, 'settings/anna'));
+    await assertFails(other.ref('settings/anna').set(settings()));
+    await assertFails(other.ref('settings/anna').remove());
+  }
+  await assertFails(read(db('anna'), 'settings'));
+  await assertSucceeds(db('anna').ref('settings/anna').remove());
+});
+
+test('Einstellungen (Unterkategorien): nur bekannte Kategorien, nur mit Zeitpunkt', async () => {
+  await assertSucceeds(db('anna').ref('settings/anna').set({ updatedAt: Date.now() }));        // nichts angehakt
+  await assertSucceeds(db('anna').ref('settings/anna').set(settings({ pannen: { weiterfahrt: true, weiterfahrtBeschraenkt: true, keineAktion: true, selbstGeschleppt: true, fehlfahrt: true, abschleppenPhz: true, blSchutzbrief: true, batterien: true } })));
+  await assertSucceeds(db('anna').ref('settings/anna').set(settings({ mitglieder: { kind: true, basisEinzel: true, basisPartner: true, plusEinzel: true, plusPartner: true, premiumEinzel: true, premiumPartner: true, upgradePlus: true, upgradePremium: true } })));
+  const bad = [
+    { pannen: { werkstatt: true } },
+    { pannen: { weiterfahrt: false } },
+    { pannen: { weiterfahrt: 1 } },
+    { pannen: true },
+    { mitglieder: { familie: true } },
+    { mitglieder: { weiterfahrt: true } },
+    { sepa: 'ja' },
+    { sepa: false },
+    { farbe: 'rot' },
+    { updatedAt: Date.now() + 2 * HOUR },
+    { updatedAt: 'gestern' },
+  ];
+  for (const more of bad) await assertFails(db('anna').ref('settings/anna').set(settings(more)));
+  await assertFails(db('anna').ref('settings/anna').set({ pannen: { weiterfahrt: true } }));  // ohne Zeitpunkt
 });

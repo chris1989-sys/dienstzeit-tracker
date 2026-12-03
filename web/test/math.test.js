@@ -90,7 +90,8 @@ test('Im Dienst ist, wer vor weniger als 10:45 Stunden begonnen hat', () => {
   assert.equal(isRunning(now - min(644), now), true);
   assert.equal(isRunning(now - min(645), now), false);
   assert.equal(isRunning(now + min(14), now), true, 'Uhren dürfen etwas abweichen');
-  assert.equal(isRunning(now + min(16), now), false);
+  assert.equal(isRunning(now + min(44), now), true, 'aufgerundeter Dienstbeginn (30 Minuten) plus Uhren-Toleranz');
+  assert.equal(isRunning(now + min(46), now), false);
   assert.equal(isRunning(null, now), false);
   assert.equal(isOnDuty(now - min(5), now), true);
 });

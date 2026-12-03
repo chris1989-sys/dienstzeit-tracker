@@ -1,0 +1,267 @@
+// Zähler mit Unterkategorien, Mitgliedschaften, SEPA – und die Zeitkorrektur beim Dienstbeginn.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  readTally, cloudTally, changeTally, uncategorized, detailRows, detailMode, readCategories, cloudCategories,
+  emptyTally, PANNEN_ARTEN, MITGLIEDER_ARTEN,
+} from '../src/tally.js';
+import {
+  startChoices, roundUpHalfHour, roundDownHalfHour, resolveClock, parseClock, checkStart, formatTime, formatDate,
+  START_FUTURE_MS, AUTO_END_MS,
+} from '../src/shiftmath.js';
+import { Store } from '../src/store.js';
+import { fakeBackend, device, memoryStorage, T0, MIN, HOUR } from './helpers.js';
+
+const at = (h, m, s = 0, day = 3) => new Date(2026, 11, day, h, m, s).getTime();
+
+// ------------------------------------------------------------------ Zähler
+
+test('Unterkategorien: jede Erfassung zählt in die Gesamtsumme', () => {
+  let t = emptyTally();
+  t = changeTally(t, 'pannen', 'weiterfahrt', 1);
+  t = changeTally(t, 'pannen', 'weiterfahrt', 1);
+  t = changeTally(t, 'pannen', 'batterien', 1);
+  assert.equal(t.pannen, 3);
+  assert.deepEqual(t.pannenDetail, { weiterfahrt: 2, batterien: 1 });
+  t = changeTally(t, 'pannen', 'weiterfahrt', -1);
+  assert.equal(t.pannen, 2);
+  assert.deepEqual(t.pannenDetail, { weiterfahrt: 1, batterien: 1 });
+  assert.equal(changeTally(t, 'pannen', 'fehlfahrt', -1), null, 'nie unter 0');
+  assert.equal(changeTally(t, 'pannen', 'kind', 1), null, 'Mitgliedschaft gehört nicht zu den Pannen');
+  assert.equal(changeTally(t, 'pannen', 'werkstatt', 1), null);
+});
+
+test('Mitgliedschaften: Unterkategorien inklusive Upgrades zählen mit, SEPA nicht', () => {
+  let t = emptyTally();
+  for (const key of ['kind', 'plusPartner', 'upgradePlus', 'upgradePremium']) t = changeTally(t, 'mitglieder', key, 1);
+  t = changeTally(t, 'sepa', null, 1);
+  t = changeTally(t, 'sepa', null, 1);
+  assert.equal(t.mitglieder, 4);
+  assert.equal(t.sepa, 2);
+  assert.equal(t.pannen, 0);
+  assert.equal(changeTally(emptyTally(), 'sepa', null, -1), null);
+});
+
+test('Ohne Unterkategorie: einfacher Zähler wie bisher; abziehen hält die Summe stimmig', () => {
+  let t = emptyTally();
+  t = changeTally(t, 'pannen', null, 1);
+  t = changeTally(t, 'pannen', 'fehlfahrt', 1);
+  t = changeTally(t, 'pannen', 'abschleppenPhz', 1);
+  assert.equal(uncategorized(t, 'pannen'), 1);
+  t = changeTally(t, 'pannen', null, -1); // zuerst das ohne Unterkategorie
+  assert.deepEqual([t.pannen, t.pannenDetail], [2, { fehlfahrt: 1, abschleppenPhz: 1 }]);
+  t = changeTally(t, 'pannen', null, -1); // dann von der letzten Unterkategorie mit Inhalt
+  assert.deepEqual([t.pannen, t.pannenDetail], [1, { fehlfahrt: 1 }]);
+  assert.equal(changeTally(emptyTally(), 'pannen', null, -1), null);
+  let full = { ...emptyTally(), pannen: 999 };
+  assert.equal(changeTally(full, 'pannen', null, 1), null, 'höchstens 999');
+  assert.equal(changeTally(full, 'pannen', 'fehlfahrt', 1), null);
+  full = changeTally(full, 'pannen', null, -1);
+  assert.equal(full.pannen, 998);
+});
+
+test('Gelesene Zähler werden aufgeräumt; in die Datenbank kommen nur echte Werte', () => {
+  assert.deepEqual(readTally({ pannen: 2 }), { pannen: 2, pannenDetail: {}, mitglieder: 0, mitgliederDetail: {}, sepa: 0 });
+  assert.deepEqual(readTally({ pannen: 1, pannenDetail: { fehlfahrt: 3, werkstatt: 2, keineAktion: 0 }, sepa: -4 }),
+    { pannen: 3, pannenDetail: { fehlfahrt: 3 }, mitglieder: 0, mitgliederDetail: {}, sepa: 0 });
+  assert.deepEqual(cloudTally({ pannen: 0 }), { pannen: 0 });
+  assert.deepEqual(cloudTally({ pannen: 2, pannenDetail: { fehlfahrt: 1 }, mitglieder: 1, mitgliederDetail: { kind: 1 }, sepa: 3 }),
+    { pannen: 2, pannenDetail: { fehlfahrt: 1 }, mitglieder: 1, mitgliederDetail: { kind: 1 }, sepa: 3 });
+});
+
+test('Einstellungen: nur bekannte Unterkategorien, in fester Reihenfolge', () => {
+  assert.deepEqual(readCategories(null), { pannen: [], mitglieder: [], sepa: false });
+  assert.deepEqual(readCategories({ pannen: ['batterien', 'weiterfahrt', 'werkstatt'], mitglieder: { kind: true, plusEinzel: false }, sepa: true }),
+    { pannen: ['weiterfahrt', 'batterien'], mitglieder: ['kind'], sepa: true });
+  assert.deepEqual(cloudCategories({ pannen: ['fehlfahrt'], mitglieder: [], sepa: false }, 5), { pannen: { fehlfahrt: true }, updatedAt: 5 });
+  assert.equal(PANNEN_ARTEN.length, 8);
+  assert.equal(MITGLIEDER_ARTEN.length, 9);
+});
+
+test('Aufschlüsselung nur, wenn Unterkategorien eingeschaltet sind; sie zeigt alles, was gezählt wurde', () => {
+  const none = readCategories(null);
+  assert.equal(detailMode(none, 'pannen'), false);
+  assert.equal(detailMode(none, 'mitglieder'), false);
+  assert.equal(detailMode({ sepa: true }, 'mitglieder'), true, 'SEPA allein reicht für die Aufschlüsselung');
+  const categories = { pannen: ['weiterfahrt', 'fehlfahrt'], mitglieder: [], sepa: true };
+  const t = { pannen: 4, pannenDetail: { weiterfahrt: 1, batterien: 1 }, mitglieder: 2, sepa: 1 };
+  assert.deepEqual(detailRows(t, categories, 'pannen').map((r) => [r.label, r.value, r.off]), [
+    ['Weiterfahrt möglich', 1, false],
+    ['Fehlfahrt', 0, false],
+    ['Batterien', 1, true], // ausgeschaltet, aber in dieser Schicht gezählt
+    ['Ohne Unterkategorie', 2, false],
+  ]);
+  assert.deepEqual(detailRows(t, categories, 'mitglieder').map((r) => [r.kind, r.value]), [['ohne', 2], ['sepa', 1]]);
+});
+
+// ------------------------------------------------------------------ Zeitkorrektur
+
+test('Dienstbeginn: genau, aufgerundet und abgerundet auf volle oder halbe Stunde', () => {
+  const show = (t) => startChoices(t).map((c) => c.kind + ' ' + formatTime(c.time));
+  assert.deepEqual(show(at(6, 12, 40)), ['exact 06:12', 'up 06:30', 'down 06:00']);
+  assert.deepEqual(show(at(5, 47)), ['exact 05:47', 'up 06:00', 'down 05:30']);
+  assert.deepEqual(show(at(6, 0, 20)), ['exact 06:00'], 'genau zur vollen Stunde: nichts zu runden');
+  assert.deepEqual(show(at(13, 30)), ['exact 13:30']);
+  assert.equal(formatDate(roundUpHalfHour(at(23, 45))), 'Fr., 04.12.2026', 'über Mitternacht');
+  assert.equal(formatTime(roundDownHalfHour(at(0, 10, 0, 4))), '00:00');
+  for (const choice of startChoices(at(6, 1))) assert.ok(choice.time - at(6, 1) < START_FUTURE_MS);
+});
+
+test('Freie Eingabe: Uhrzeit lesen und dem richtigen Tag zuordnen', () => {
+  assert.deepEqual(parseClock('6:05'), { hours: 6, minutes: 5 });
+  assert.deepEqual(parseClock(' 18.30 '), { hours: 18, minutes: 30 });
+  assert.equal(parseClock('24:00'), null);
+  assert.equal(parseClock('6 Uhr'), null);
+  const now = at(0, 30, 0, 4);
+  assert.equal(formatDate(resolveClock(22, 0, now)) + ' ' + formatTime(resolveClock(22, 0, now)), 'Do., 03.12.2026 22:00');
+  assert.equal(formatDate(resolveClock(0, 50, now)), 'Fr., 04.12.2026');
+  assert.equal(formatTime(resolveClock(4, 10, at(6, 20))), '04:10', 'zwei Stunden zu spät angemeldet');
+});
+
+test('Erlaubter Dienstbeginn: höchstens 30 Minuten voraus, nicht vor dem letzten Dienst', () => {
+  const now = at(8, 0);
+  assert.equal(checkStart(now - 2 * HOUR, now), null);
+  assert.equal(checkStart(now + 29 * MIN, now), null);
+  assert.equal(checkStart(now + 31 * MIN, now), 'zukunft');
+  assert.equal(checkStart(now - AUTO_END_MS + 2 * MIN, now), null);
+  assert.equal(checkStart(now - AUTO_END_MS, now), 'zu-frueh');
+  assert.equal(checkStart(now - HOUR, now, now - 30 * MIN), 'ueberschneidung');
+  assert.equal(checkStart(now - HOUR, now, now - HOUR), null);
+});
+
+test('Korrigierter Dienstbeginn gilt für alles; der Status ist sofort aktiv', () => {
+  const store = new Store(memoryStorage());
+  const tap = at(6, 12);
+  store.startShift(tap);
+  assert.equal(store.correctStart(at(6, 0), tap + 5000), null);
+  assert.equal(store.state.shift.start, at(6, 0));
+  assert.equal(store.state.shift.updatedAt, tap + 5000, 'Zeitpunkt der Eingabe, nicht des Abgleichs');
+  assert.equal(store.state.hints.start, at(6, 0));
+  // zwei Stunden zu spät angemeldet: auf 04:10 legen → Prozent, Hinweise und Automatik zählen ab 04:10
+  assert.equal(store.correctStart(at(4, 10), tap + 9000), null);
+  assert.equal(store.tick(at(8, 11)).half, true, 'Halbzeit zählt vom korrigierten Beginn');
+  assert.equal(store.correctStart(tap + 31 * MIN, tap + 10_000), 'zukunft');
+  assert.equal(store.tick(at(14, 55)).autoEnded.end, at(4, 10) + AUTO_END_MS);
+  assert.equal(store.correctStart(at(6, 0), at(15, 0)), 'kein-dienst');
+});
+
+test('Aufgerundeter Beginn: der Dienst steht schon im Status, die Zeit zählt ab dem Beginn', () => {
+  const store = new Store(memoryStorage());
+  store.setAccount({ code: '123456', name: 'Anna' });
+  const tap = at(5, 47);
+  store.startShift(tap);
+  assert.equal(store.correctStart(at(6, 0), tap + 3000), null);
+  assert.equal(store.wantedStatus(tap + 4000), at(6, 0), 'Freunde sehen den offiziellen Beginn sofort');
+  assert.equal(store.tick(tap + 4000).half, false);
+  // Beginn erst nach der letzten Schicht
+  const ended = store.endShift(tap + 5000);
+  assert.equal(ended.end, at(6, 0), 'Ende nie vor dem Beginn');
+  store.startShift(tap + 6000);
+  assert.equal(store.correctStart(at(5, 30), tap + 7000), 'ueberschneidung');
+});
+
+test('Später korrigiert: Hinweise, die zum neuen Beginn noch nicht fällig sind, kommen wieder', () => {
+  const store = new Store(memoryStorage());
+  store.startShift(at(6, 0));
+  assert.equal(store.tick(at(10, 1)).half, true);
+  // Eigentlich erst um 07:00 begonnen
+  assert.equal(store.correctStart(at(7, 0), at(10, 2)), null);
+  assert.equal(store.tick(at(10, 3)).half, false);
+  assert.equal(store.tick(at(11, 1)).half, true, 'Halbzeit jetzt zum richtigen Zeitpunkt');
+});
+
+test('Dienstende und „Rückgängig“ behalten alle Zähler', () => {
+  const store = new Store(memoryStorage());
+  store.startShift(T0);
+  store.changeCount('pannen', 'fehlfahrt', 1, T0 + MIN);
+  store.changeCount('mitglieder', 'premiumPartner', 1, T0 + 2 * MIN);
+  store.changeCount('sepa', null, 1, T0 + 3 * MIN);
+  const entry = store.endShift(T0 + 5 * HOUR);
+  assert.deepEqual([entry.pannen, entry.pannenDetail, entry.mitglieder, entry.mitgliederDetail, entry.sepa],
+    [1, { fehlfahrt: 1 }, 1, { premiumPartner: 1 }, 1]);
+  assert.deepEqual(store.dirtyHistory()[String(T0)], {
+    start: T0, end: T0 + 5 * HOUR, pannen: 1, pannenDetail: { fehlfahrt: 1 }, mitglieder: 1, mitgliederDetail: { premiumPartner: 1 }, sepa: 1,
+  });
+  store.undoEnd(T0, T0 + 5 * HOUR + 1000);
+  assert.equal(store.state.shift.mitglieder, 1);
+  assert.deepEqual(store.state.shift.pannenDetail, { fehlfahrt: 1 });
+});
+
+test('Einstellungen: jüngere Änderung gewinnt, fehlende im Konto werden wieder gesichert', () => {
+  const store = new Store(memoryStorage());
+  assert.equal(store.cloudCategories(), null, 'nie etwas gewählt: nichts hochzuladen');
+  store.setCategories({ pannen: ['fehlfahrt'] }, 1000);
+  assert.deepEqual(store.cloudCategories(), { pannen: { fehlfahrt: true }, updatedAt: 1000 });
+  store.applyRemoteCategories({ mitglieder: { kind: true }, updatedAt: 900 }); // älter: bleibt
+  assert.deepEqual(store.categories(), { pannen: ['fehlfahrt'], mitglieder: [], sepa: false });
+  store.confirmCategories(store.cloudCategories());
+  assert.equal(store.state.categories.dirty, false);
+  store.applyRemoteCategories({ mitglieder: { kind: true }, sepa: true, updatedAt: 2000 }); // jünger: gewinnt
+  assert.deepEqual(store.categories(), { pannen: [], mitglieder: ['kind'], sepa: true });
+  assert.equal(store.state.categories.dirty, false);
+  store.applyRemoteCategories(null); // im Konto verschwunden (z. B. Konto neu angelegt)
+  assert.equal(store.state.categories.dirty, true);
+});
+
+// ------------------------------------------------------------------ Abgleich
+
+test('Abgleich: Zähler stehen im laufenden Dienst und in der Sicherung; Einstellungen wandern mit', async () => {
+  const backend = fakeBackend();
+  const phone = device(backend);
+  phone.clock.now = T0;
+  phone.sync.setUser('anna');
+  await phone.sync.flush();
+
+  phone.store.setCategories({ pannen: ['weiterfahrt', 'batterien'], mitglieder: ['kind'], sepa: true }, T0);
+  phone.store.startShift(T0);
+  phone.store.correctStart(T0 - 30 * MIN, T0 + 1000);
+  phone.store.changeCount('pannen', 'batterien', 1, T0 + MIN);
+  phone.store.changeCount('mitglieder', 'kind', 1, T0 + 2 * MIN);
+  phone.store.changeCount('sepa', null, 1, T0 + 3 * MIN);
+  phone.clock.now = T0 + 3 * MIN;
+  await phone.sync.flush();
+  assert.deepEqual(backend.read('settings/anna'), { pannen: { weiterfahrt: true, batterien: true }, mitglieder: { kind: true }, sepa: true, updatedAt: T0 });
+  assert.deepEqual(backend.read('shift/anna'), {
+    start: T0 - 30 * MIN, pannen: 1, pannenDetail: { batterien: 1 }, mitglieder: 1, mitgliederDetail: { kind: 1 }, sepa: 1, updatedAt: T0 + 3 * MIN,
+  });
+
+  // zweites Gerät: bekommt Einstellungen und den laufenden Dienst samt Zählern
+  const laptop = device(backend);
+  laptop.clock.now = T0 + 4 * MIN;
+  laptop.sync.setUser('anna');
+  await laptop.sync.flush();
+  assert.deepEqual(laptop.store.categories(), { pannen: ['weiterfahrt', 'batterien'], mitglieder: ['kind'], sepa: true });
+  assert.equal(laptop.store.state.shift.start, T0 - 30 * MIN);
+  assert.equal(laptop.store.state.shift.sepa, 1);
+
+  phone.store.endShift(T0 + 7 * HOUR);
+  phone.clock.now = T0 + 7 * HOUR;
+  await phone.sync.flush();
+  assert.deepEqual(backend.read('history/anna/' + (T0 - 30 * MIN)), {
+    start: T0 - 30 * MIN, end: T0 + 7 * HOUR, pannen: 1, pannenDetail: { batterien: 1 }, mitglieder: 1, mitgliederDetail: { kind: 1 }, sepa: 1,
+  });
+  // neues Gerät nach Neuinstallation: Historie samt Aufschlüsselung kommt zurück
+  const fresh = device(backend);
+  fresh.clock.now = T0 + 8 * HOUR;
+  fresh.sync.setUser('anna');
+  await fresh.sync.flush();
+  assert.deepEqual(fresh.store.historyList()[0].mitgliederDetail, { kind: 1 });
+  assert.equal(fresh.store.categories().sepa, true);
+});
+
+test('Abgleich: Einstellungen ohne Netz geändert – werden mit der Uhrzeit der Änderung nachgeliefert', async () => {
+  const backend = fakeBackend();
+  const d = device(backend);
+  d.clock.now = T0;
+  d.sync.setUser('anna');
+  await d.sync.flush();
+  backend.online = false;
+  d.store.setCategories({ pannen: ['fehlfahrt'] }, T0 + MIN);
+  assert.equal(await d.sync.flush(), false);
+  assert.equal(d.sync.pending(), true);
+  backend.online = true;
+  d.clock.now = T0 + HOUR;
+  await d.sync.flush();
+  assert.deepEqual(backend.read('settings/anna'), { pannen: { fehlfahrt: true }, updatedAt: T0 + MIN });
+  assert.equal(d.sync.pending(), false);
+});

@@ -1,6 +1,10 @@
 package io.github.chris1989sys.dienstzeittracker.core
 
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.util.Locale
+import kotlin.math.abs
 
 /** Reine Rechenregeln der Schicht – ohne Android, damit sie einfach testbar sind. */
 object ShiftMath {
@@ -33,6 +37,15 @@ object ShiftMath {
     const val SECOND_BREAK_MS = SECOND_BREAK_MIN * MINUTE_MS
     const val SECOND_BREAK_UNTIL_MS = SECOND_BREAK_UNTIL_MIN * MINUTE_MS
     const val AUTO_END_MS = AUTO_END_MIN * MINUTE_MS
+
+    /**
+     * Den Dienstbeginn kann man beim Start auf die nächste volle oder halbe Stunde aufrunden –
+     * er liegt dann bis zu 30 Minuten in der Zukunft.
+     */
+    const val START_FUTURE_MS = 30 * MINUTE_MS
+
+    /** So weit zurück lässt sich der Dienstbeginn höchstens legen – sonst wäre der Dienst schon vorbei. */
+    const val START_PAST_MS = AUTO_END_MS - MINUTE_MS
 
     fun elapsedMs(startMillis: Long, nowMillis: Long): Long = (nowMillis - startMillis).coerceAtLeast(0L)
 
@@ -101,5 +114,66 @@ object ShiftMath {
             markSecondBreak = markSecondBreak,
             sendSecondBreak = markSecondBreak && elapsedMs < SECOND_BREAK_UNTIL_MS,
         )
+    }
+
+    // ------------------------------------------------------------- Dienstbeginn korrigieren
+
+    /** Warum ein gewünschter Dienstbeginn nicht geht. */
+    enum class StartProblem { ZUKUNFT, ZU_FRUEH, UEBERSCHNEIDUNG, KEIN_DIENST }
+
+    enum class StartKind { EXACT, UP, DOWN }
+
+    data class StartChoice(val kind: StartKind, val time: Long)
+
+    fun floorMinute(ms: Long): Long = Math.floorDiv(ms, MINUTE_MS) * MINUTE_MS
+
+    private fun local(t: Long, zone: ZoneId): ZonedDateTime =
+        ZonedDateTime.ofInstant(Instant.ofEpochMilli(floorMinute(t)), zone)
+
+    /** Nächste volle oder halbe Stunde (Ortszeit); liegt die Minute schon darauf, bleibt sie. */
+    fun roundUpHalfHour(t: Long, zone: ZoneId = ZoneId.systemDefault()): Long {
+        val time = local(t, zone)
+        if (time.minute % 30 == 0) return time.toInstant().toEpochMilli()
+        val target = if (time.minute < 30) time.withMinute(30) else time.withMinute(0).plusHours(1)
+        return target.toInstant().toEpochMilli()
+    }
+
+    /** Vorherige volle oder halbe Stunde (Ortszeit); liegt die Minute schon darauf, bleibt sie. */
+    fun roundDownHalfHour(t: Long, zone: ZoneId = ZoneId.systemDefault()): Long {
+        val time = local(t, zone)
+        return time.withMinute(if (time.minute < 30) 0 else 30).toInstant().toEpochMilli()
+    }
+
+    /**
+     * Schnellauswahl zum Dienstbeginn [t]: genau so, aufgerundet, abgerundet. Doppelte Uhrzeiten
+     * fallen weg (wer um 06:00 tippt, bekommt nur „06:00“).
+     */
+    fun startChoices(t: Long, zone: ZoneId = ZoneId.systemDefault()): List<StartChoice> {
+        val minute = floorMinute(t)
+        val out = mutableListOf(StartChoice(StartKind.EXACT, t))
+        val up = roundUpHalfHour(t, zone)
+        val down = roundDownHalfHour(t, zone)
+        if (up != minute) out += StartChoice(StartKind.UP, up)
+        if (down != minute) out += StartChoice(StartKind.DOWN, down)
+        return out
+    }
+
+    /**
+     * Uhrzeit der freien Eingabe → Zeitpunkt: der Tag (gestern, heute, morgen), an dem diese
+     * Uhrzeit [now] am nächsten liegt. So wird nach Mitternacht aus „22:00“ der Abend davor.
+     */
+    fun resolveClock(hour: Int, minute: Int, now: Long, zone: ZoneId = ZoneId.systemDefault()): Long {
+        val today = ZonedDateTime.ofInstant(Instant.ofEpochMilli(now), zone).toLocalDate()
+        return listOf(-1L, 0L, 1L)
+            .map { today.plusDays(it).atTime(hour, minute).atZone(zone).toInstant().toEpochMilli() }
+            .minBy { abs(it - now) }
+    }
+
+    /** Darf [start] der Dienstbeginn sein? null = ja, sonst der Grund. */
+    fun checkStart(start: Long, now: Long, previousEnd: Long?): StartProblem? = when {
+        start > now + START_FUTURE_MS -> StartProblem.ZUKUNFT
+        start < now - START_PAST_MS -> StartProblem.ZU_FRUEH
+        previousEnd != null && start < previousEnd -> StartProblem.UEBERSCHNEIDUNG
+        else -> null
     }
 }

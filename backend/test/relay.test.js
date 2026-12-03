@@ -5,7 +5,8 @@ const assert = require('node:assert');
 const { initializeApp, deleteApp } = require('firebase-admin/app');
 const { getDatabase } = require('firebase-admin/database');
 const {
-  createRelay, evaluateShift, DUTY_MAX_MS, PUSH_TTL_MS, SHIFT_PUSH_TTL_MS, MAX_DEVICES_PER_USER,
+  createRelay, evaluateShift, tallyOf, DUTY_MAX_MS, PUSH_TTL_MS, SHIFT_PUSH_TTL_MS, MAX_DEVICES_PER_USER,
+  STATUS_SETTLE_MS,
 } = require('../push-relay/relay');
 
 // Eigener Datenbank-Namensraum, damit sich diese Tests und die Regel-Tests nicht stoeren.
@@ -119,8 +120,50 @@ test('Ungueltige oder abgelaufene Status loesen nichts aus', async () => {
   await relay.handleStatus('anna', { state: 'onDuty', since: 'gestern' });
   await relay.handleStatus('anna', { state: 'onDuty', since: Date.now() - DUTY_MAX_MS - 1000 });
   await relay.handleStatus('anna', { state: 'onDuty', since: Date.now() + 2 * HOUR });
+  await relay.handleStatus('anna', { state: 'onDuty', since: Date.now() + 50 * MIN });
   assert.strictEqual(messaging.sent.length, 0);
   assert.strictEqual((await db.ref('pushState/anna').get()).val(), null);
+});
+
+test('Aufgerundeter Dienstbeginn (bis 30 Minuten in der Zukunft) wird gemeldet', async () => {
+  const messaging = fakeMessaging();
+  const since = Date.now() + 28 * MIN;
+  const result = await createRelay({ db, messaging, log: quiet }).handleStatus('anna', { state: 'onDuty', since });
+  assert.strictEqual(result.sent, 3);
+  assert.strictEqual(messaging.sent[0].data.since, String(since));
+  assert.strictEqual((await db.ref('pushState/anna').get()).val(), since);
+});
+
+test('Dienstbeginn gleich korrigiert: Freunde bekommen nur eine Meldung, mit dem korrigierten Beginn', async () => {
+  assert.strictEqual(STATUS_SETTLE_MS, 2 * MIN);
+  const messaging = fakeMessaging();
+  const relay = createRelay({ db, messaging, log: quiet, statusSettleMs: 400 });
+  relay.start();
+  try {
+    const tapped = Date.now();
+    await db.ref('status/anna').set({ state: 'onDuty', since: tapped });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const corrected = tapped - 12 * MIN; // auf die volle Stunde abgerundet
+    await db.ref('status/anna').set({ state: 'onDuty', since: corrected });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.strictEqual(messaging.sent.length, 0, 'waehrend der Wartezeit geht nichts hinaus');
+    await waitFor(() => messaging.sent.length === 3, 'Meldung nach der Wartezeit');
+    await relay.idle();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    assert.strictEqual(messaging.sent.length, 3, 'genau eine Meldung je Freund');
+    assert.ok(messaging.sent.every((m) => m.data.since === String(corrected)));
+    assert.strictEqual((await db.ref('pushState/anna').get()).val(), corrected);
+
+    // Dienst beendet, bevor die Wartezeit um ist: keine Meldung
+    await db.ref('status/ben').set({ state: 'onDuty', since: Date.now() });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await db.ref('status/ben').remove();
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    await relay.idle();
+    assert.strictEqual(messaging.sent.length, 3);
+  } finally {
+    await relay.stop();
+  }
 });
 
 test('Wer keine bestaetigten Freunde hat, loest nichts aus', async () => {
@@ -205,7 +248,7 @@ test('Aufraeumen: abgelaufene Status und alte Merkzettel verschwinden, gueltige 
 
 test('Laufender Dienst: reagiert auf neue und geaenderte Status in der Datenbank', async () => {
   const messaging = fakeMessaging();
-  const relay = createRelay({ db, messaging, log: quiet });
+  const relay = createRelay({ db, messaging, log: quiet, statusSettleMs: 0 });
   // Vorhandener, schon gemeldeter Dienst: beim Start keine erneute Meldung
   const old = Date.now() - 3 * HOUR;
   await db.ref('status/ben').set({ state: 'onDuty', since: old });
@@ -444,6 +487,34 @@ test('Automatisches Dienstende 10:45 Stunden nach Beginn: Sicherung, Status, Mel
   assert.deepStrictEqual(messaging.sent.map((m) => m.data.type), ['shiftAutoEnded', 'shiftAutoEnded']);
   assert.deepStrictEqual(messaging.fids(), ['fid-anna-web', 'fid-anna-web2']);
   assert.strictEqual(relay.stats.autoEnded, 1);
+});
+
+test('Automatisches Dienstende: Unterkategorien, Mitgliedschaften und SEPA wandern in die Sicherung', async () => {
+  const start = Date.now() - DUTY_MAX_MS - MIN;
+  const tally = {
+    pannen: 5,
+    pannenDetail: { weiterfahrt: 3, batterien: 1 },
+    mitglieder: 2,
+    mitgliederDetail: { plusPartner: 2 },
+    sepa: 1,
+  };
+  const value = await webUser(start, { ...tally, updatedAt: start + HOUR });
+  const messaging = fakeMessaging();
+
+  await createRelay({ db, messaging, log: quiet }).checkShift('anna', value);
+
+  assert.deepStrictEqual((await db.ref('history/anna/' + start).get()).val(), {
+    start, end: start + DUTY_MAX_MS, ...tally, auto: true,
+  });
+});
+
+test('Zaehler fuer die Sicherung: nur gueltige Werte, leere fallen weg', () => {
+  assert.deepStrictEqual(tallyOf({ pannen: 0 }), {});
+  assert.deepStrictEqual(tallyOf({ mitglieder: 0, sepa: 0, pannenDetail: {}, mitgliederDetail: { kind: 0 } }), {});
+  assert.deepStrictEqual(
+    tallyOf({ pannenDetail: { fehlfahrt: 2, werkstatt: 4, phz: 1, batterien: 1.5 }, mitglieder: 1000, sepa: 2, mitgliederDetail: { kind: 1, weiterfahrt: 1 } }),
+    { pannenDetail: { fehlfahrt: 2 }, sepa: 2, mitgliederDetail: { kind: 1 } },
+  );
 });
 
 test('Automatisches Dienstende: laesst einen anderen Dienst und einen fremden Status in Ruhe', async () => {

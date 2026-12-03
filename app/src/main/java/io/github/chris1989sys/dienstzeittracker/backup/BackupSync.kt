@@ -11,6 +11,11 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import io.github.chris1989sys.dienstzeittracker.App
+import io.github.chris1989sys.dienstzeittracker.core.Categories
+import io.github.chris1989sys.dienstzeittracker.core.CategoryPrefs
+import io.github.chris1989sys.dienstzeittracker.core.CategorySettings
+import io.github.chris1989sys.dienstzeittracker.core.Tally
+import io.github.chris1989sys.dienstzeittracker.core.TallyMath
 import io.github.chris1989sys.dienstzeittracker.data.Shift
 import io.github.chris1989sys.dienstzeittracker.data.ShiftDao
 import io.github.chris1989sys.dienstzeittracker.friends.Cloud
@@ -53,6 +58,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Umgekehrt holt der Abgleich die Sicherung aufs Handy zurück: nach der Anmeldung (neues Handy,
  * Neuinstallation) und danach gelegentlich, damit auch Schichten aus der Web-App erscheinen.
  * Die Regeln dafür stehen in [BackupMath.plan].
+ *
+ * Mit den Schichten wandern auch die Einstellungen der Unterkategorien (/settings/<uid>, siehe
+ * [CategoryPrefs]): Die jüngere Änderung gewinnt, gemessen an der Uhr des Geräts.
  */
 object BackupSync {
 
@@ -153,6 +161,7 @@ object BackupSync {
     fun signedOut(context: Context) {
         cancel(context)
         BackupPrefs(context).clear()
+        CategoryPrefs(context).markForUpload()
         downloadWanted.set(false)
     }
 
@@ -164,6 +173,7 @@ object BackupSync {
         val app = context.applicationContext
         cancel(app)
         BackupPrefs(app).clear()
+        CategoryPrefs(app).markForUpload()
         (app as App).database.shiftDao().clearAllBackupMarks()
         _restored.value = 0
         _changes.value += 1
@@ -189,7 +199,8 @@ object BackupSync {
                     PresenceSync.changes,
                 ) { unsaved, _, _, _ ->
                     val prefs = BackupPrefs(app)
-                    (prefs.informed && (unsaved > 0 || prefs.pendingDeletes.isNotEmpty())) || PresenceSync.pending(app)
+                    (prefs.informed && (unsaved > 0 || prefs.pendingDeletes.isNotEmpty() || CategoryPrefs(app).pendingUpload)) ||
+                        PresenceSync.pending(app)
                 }
             }
         }.distinctUntilChanged()
@@ -230,6 +241,10 @@ object BackupSync {
         // 2. Was noch nicht im Konto ist, hochladen.
         if (!upload(dao, uid)) return false
 
+        // 2b. Einstellungen der Unterkategorien: nach der Anmeldung und gelegentlich holen, eigene
+        //     Änderungen hochladen.
+        if (!syncCategories(app, uid, downloadWanted.get() || prefs.downloadDue(uid, now, DOWNLOAD_EVERY_MS))) return false
+
         // 3. Die Sicherung aus dem Konto holen (nach der Anmeldung sofort, sonst gelegentlich).
         val forced = downloadWanted.getAndSet(false)
         if (!forced && !prefs.downloadDue(uid, now, DOWNLOAD_EVERY_MS)) return true
@@ -249,7 +264,7 @@ object BackupSync {
         if (Cloud.uid != uid) return true
         val remote = parse(answer.body, now)
         val local = dao.getAll().map {
-            LocalShift(it.id, it.startMillis, it.endMillis, it.pannen, it.autoEnded, it.backupUid)
+            LocalShift(it.id, it.startMillis, it.endMillis, it.pannen, it.autoEnded, it.backupUid, it.tally())
         }
         val plan = BackupMath.plan(local, remote, uid)
         for (entry in plan.insert) {
@@ -263,10 +278,13 @@ object BackupSync {
                     notifiedLastHour = true,
                     notifiedSecondBreak = true,
                     backupUid = uid,
-                )
+                ).withTally(entry.tally)
             )
         }
-        for ((id, entry) in plan.update) dao.replaceFinished(id, entry.end, entry.pannen, entry.auto)
+        for ((id, entry) in plan.update) {
+            val t = Shift(startMillis = entry.start).withTally(entry.tally)
+            dao.replaceFinished(id, entry.end, t.pannen, t.pannenDetail, t.mitglieder, t.mitgliederDetail, t.sepa, entry.auto)
+        }
         for (id in plan.reupload) dao.clearBackupMark(id)
         prefs.markDownloaded(uid, now)
         if (plan.insert.isNotEmpty()) {
@@ -306,16 +324,102 @@ object BackupSync {
 
     /** Vermerkt die Sicherung – aber nur, wenn die Schicht seit dem Hochladen unverändert ist. */
     private suspend fun mark(dao: ShiftDao, shift: Shift, mark: String) {
-        dao.markBackedUp(shift.id, shift.endMillis ?: return, shift.pannen, mark)
+        dao.markBackedUp(
+            shift.id,
+            shift.endMillis ?: return,
+            shift.pannen,
+            shift.pannenDetail,
+            shift.mitglieder,
+            shift.mitgliederDetail,
+            shift.sepa,
+            mark,
+        )
     }
 
+    /** Eine Schicht, wie sie im Konto steht: leere Zähler werden weggelassen (wie in der Web-App). */
     private fun json(shift: Shift): JSONObject {
+        val t = shift.tally()
         val entry = JSONObject()
             .put("start", shift.startMillis)
             .put("end", shift.endMillis)
-            .put("pannen", BackupMath.pannenForBackup(shift.pannen))
+            .put("pannen", BackupMath.pannenForBackup(t.pannen))
+        if (t.pannenDetail.isNotEmpty()) entry.put("pannenDetail", JSONObject(t.pannenDetail.toMap()))
+        if (t.mitglieder > 0) entry.put("mitglieder", t.mitglieder)
+        if (t.mitgliederDetail.isNotEmpty()) entry.put("mitgliederDetail", JSONObject(t.mitgliederDetail.toMap()))
+        if (t.sepa > 0) entry.put("sepa", t.sepa)
         if (shift.autoEnded) entry.put("auto", true)
         return entry
+    }
+
+    private fun detailOf(json: JSONObject?): Map<String, Int> {
+        if (json == null) return emptyMap()
+        val out = HashMap<String, Int>()
+        for (key in json.keys()) out[key] = json.optInt(key, 0)
+        return out
+    }
+
+    // ------------------------------------------------------------- Einstellungen (Unterkategorien)
+
+    /**
+     * Gleicht die Auswahl der Unterkategorien mit /settings/<uid> ab. [read]: auf jeden Fall aus
+     * dem Konto lesen (nach der Anmeldung und gelegentlich); sonst nur, wenn eine eigene Änderung
+     * hochzuladen ist – gelesen wird vorher immer, damit eine jüngere Änderung von einem anderen
+     * Gerät gewinnt.
+     */
+    private suspend fun syncCategories(app: Context, uid: String, read: Boolean): Boolean {
+        val categories = CategoryPrefs(app)
+        if (!read && !categories.pendingUpload) return true
+        val answer = CloudRest.get("settings/$uid")
+        when (answer.outcome) {
+            Outcome.RETRY -> return false
+            Outcome.DENIED -> {
+                Log.w(TAG, "Einstellungen konnten nicht gelesen werden")
+                return true
+            }
+            Outcome.OK -> Unit
+        }
+        if (Cloud.uid != uid) return true
+        val remote = parseSettings(answer.body)
+        categories.applyRemote(remote?.first, remote?.second ?: 0L)
+        if (!categories.pendingUpload) return true
+        val value = categories.settings
+        val at = categories.updatedAt
+        return when (CloudRest.put("settings/$uid", settingsJson(value, at).toString())) {
+            Outcome.OK -> {
+                categories.confirm(value, at)
+                true
+            }
+            Outcome.RETRY -> false
+            Outcome.DENIED -> {
+                Log.w(TAG, "Einstellungen wurden vom Server nicht angenommen")
+                true
+            }
+        }
+    }
+
+    private fun parseSettings(body: String?): Pair<CategorySettings, Long>? {
+        if (body.isNullOrBlank() || body.trim() == "null") return null
+        val json = try {
+            JSONObject(body)
+        } catch (e: JSONException) {
+            return null
+        }
+        fun keys(name: String): List<String> {
+            val node = json.optJSONObject(name) ?: return emptyList()
+            return node.keys().asSequence().filter { node.optBoolean(it, false) }.toList()
+        }
+        val at = json.optLong("updatedAt", 0L)
+        if (at <= 0) return null
+        return CategorySettings.of(keys("pannen"), keys("mitglieder"), json.optBoolean("sepa", false)) to at
+    }
+
+    private fun settingsJson(value: CategorySettings, at: Long): JSONObject {
+        val json = JSONObject()
+        if (value.pannen.isNotEmpty()) json.put("pannen", JSONObject(value.pannen.associateWith { true }))
+        if (value.mitglieder.isNotEmpty()) json.put("mitglieder", JSONObject(value.mitglieder.associateWith { true }))
+        if (value.sepa) json.put("sepa", true)
+        json.put("updatedAt", at)
+        return json
     }
 
     /** Liest die Antwort des Servers; unbrauchbare Einträge werden übergangen. */
@@ -334,7 +438,16 @@ object BackupSync {
             val end = entry.optLong("end", -1)
             val pannen = entry.optInt("pannen", -1)
             if (key != BackupMath.key(start) || !BackupMath.isValid(start, end, pannen, now)) continue
-            result += RemoteShift(start, end, pannen, entry.optBoolean("auto", false))
+            val tally = TallyMath.normalize(
+                Tally(
+                    pannen = pannen,
+                    pannenDetail = detailOf(entry.optJSONObject("pannenDetail")),
+                    mitglieder = entry.optInt("mitglieder", 0),
+                    mitgliederDetail = detailOf(entry.optJSONObject("mitgliederDetail")),
+                    sepa = entry.optInt("sepa", 0),
+                )
+            )
+            result += RemoteShift(start, end, tally.pannen, entry.optBoolean("auto", false), tally)
         }
         return result
     }

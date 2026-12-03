@@ -23,12 +23,28 @@ interface ShiftDao {
     @Query("SELECT * FROM shifts WHERE id = :id")
     suspend fun getById(id: Long): Shift?
 
+    @Query("SELECT * FROM shifts WHERE id = :id")
+    fun observeById(id: Long): Flow<Shift?>
+
+    @Query("SELECT * FROM shifts WHERE endMillis IS NOT NULL ORDER BY startMillis DESC LIMIT 1")
+    suspend fun getLastFinished(): Shift?
+
     @Insert
     suspend fun insert(shift: Shift): Long
 
-    /** Zähler ändern, nie unter 0. */
-    @Query("UPDATE shifts SET pannen = MAX(0, pannen + :delta) WHERE id = :id AND endMillis IS NULL")
-    suspend fun addPannen(id: Long, delta: Int)
+    /** Alle Zähler des laufenden Dienstes auf einmal setzen (Regeln in core/Tally). */
+    @Query(
+        "UPDATE shifts SET pannen = :pannen, pannenDetail = :pannenDetail, mitglieder = :mitglieder, " +
+            "mitgliederDetail = :mitgliederDetail, sepa = :sepa WHERE id = :id AND endMillis IS NULL"
+    )
+    suspend fun setTally(id: Long, pannen: Int, pannenDetail: String?, mitglieder: Int, mitgliederDetail: String?, sepa: Int)
+
+    /** Offiziellen Dienstbeginn des laufenden Dienstes festlegen – samt neu bewerteter Hinweise. */
+    @Query(
+        "UPDATE shifts SET startMillis = :start, notifiedHalf = :half, notifiedLastHour = :lastHour, " +
+            "notifiedSecondBreak = :secondBreak WHERE id = :id AND endMillis IS NULL"
+    )
+    suspend fun setStart(id: Long, start: Long, half: Boolean, lastHour: Boolean, secondBreak: Boolean)
 
     @Query("UPDATE shifts SET endMillis = :endMillis, autoEnded = :autoEnded WHERE id = :id AND endMillis IS NULL")
     suspend fun finish(id: Long, endMillis: Long, autoEnded: Boolean)
@@ -60,8 +76,21 @@ interface ShiftDao {
     fun observeUnsaved(uid: String, rejected: String): Flow<Int>
 
     /** Sicherung vermerken – nur wenn die Schicht noch so dasteht, wie sie hochgeladen wurde. */
-    @Query("UPDATE shifts SET backupUid = :mark WHERE id = :id AND endMillis = :endMillis AND pannen = :pannen")
-    suspend fun markBackedUp(id: Long, endMillis: Long, pannen: Int, mark: String)
+    @Query(
+        "UPDATE shifts SET backupUid = :mark WHERE id = :id AND endMillis = :endMillis AND pannen = :pannen " +
+            "AND IFNULL(pannenDetail, '') = IFNULL(:pannenDetail, '') AND mitglieder = :mitglieder " +
+            "AND IFNULL(mitgliederDetail, '') = IFNULL(:mitgliederDetail, '') AND sepa = :sepa"
+    )
+    suspend fun markBackedUp(
+        id: Long,
+        endMillis: Long,
+        pannen: Int,
+        pannenDetail: String?,
+        mitglieder: Int,
+        mitgliederDetail: String?,
+        sepa: Int,
+        mark: String,
+    )
 
     @Query("UPDATE shifts SET backupUid = NULL WHERE id = :id")
     suspend fun clearBackupMark(id: Long)
@@ -74,6 +103,19 @@ interface ShiftDao {
     suspend fun clearRejectedMarks()
 
     /** Stand aus dem Konto übernehmen (nur für abgeschlossene Schichten). */
-    @Query("UPDATE shifts SET endMillis = :endMillis, pannen = :pannen, autoEnded = :autoEnded WHERE id = :id AND endMillis IS NOT NULL")
-    suspend fun replaceFinished(id: Long, endMillis: Long, pannen: Int, autoEnded: Boolean)
+    @Query(
+        "UPDATE shifts SET endMillis = :endMillis, pannen = :pannen, pannenDetail = :pannenDetail, " +
+            "mitglieder = :mitglieder, mitgliederDetail = :mitgliederDetail, sepa = :sepa, autoEnded = :autoEnded " +
+            "WHERE id = :id AND endMillis IS NOT NULL"
+    )
+    suspend fun replaceFinished(
+        id: Long,
+        endMillis: Long,
+        pannen: Int,
+        pannenDetail: String?,
+        mitglieder: Int,
+        mitgliederDetail: String?,
+        sepa: Int,
+        autoEnded: Boolean,
+    )
 }

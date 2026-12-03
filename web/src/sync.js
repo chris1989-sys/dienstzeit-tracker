@@ -7,8 +7,8 @@
 // Verbindung liegen bleibt, wird später nachgeliefert – auch wenn die Seite dazwischen zu war.
 //
 // Reihenfolge je Lauf (das Eiligste zuerst): laufender Dienst → Status für Freunde →
-// Einstellungen → Sicherung der Schichten (hoch und herunter) → dieses Gerät als Empfänger
-// von Benachrichtigungen.
+// Einstellungen (Freunde, Unterkategorien) → Sicherung der Schichten (hoch und herunter) →
+// dieses Gerät als Empfänger von Benachrichtigungen.
 import { OK, DENIED, RETRY, SERVER_TIME } from './rest.js';
 import { notifyMode } from './friendsmath.js';
 
@@ -56,6 +56,7 @@ export class Sync {
 
   reset() {
     this.historyAt = 0;
+    this.categoriesAt = 0;
     this.deviceAt = 0;
     this.accountLoaded = false;
     /** Einträge, die der Server abgelehnt hat (bis zum nächsten Öffnen der Seite nicht erneut versuchen). */
@@ -174,6 +175,8 @@ export class Sync {
     if (!(await this.syncStatus(uid))) return false;
     if (gone()) return true;
     if (!(await this.syncSettings(uid))) return false;
+    if (gone()) return true;
+    if (!(await this.syncCategories(uid))) return false;
     if (gone()) return true;
     if (!(await this.syncHistory(uid, shift.remoteStart))) return false;
     if (gone()) return true;
@@ -312,6 +315,39 @@ export class Sync {
       if (write.outcome === OK) store.confirmSettings(null, value);
       else this.problem = DENIED;
     }
+    return true;
+  }
+
+  // ------------------------------------------------------------------ Unterkategorien
+
+  /**
+   * Welche Unterkategorien gezählt werden, steht auch im Konto (/settings/<uid>) – so gelten sie
+   * auf allen Geräten und kommen nach einer Neuinstallation zurück. Die jüngere Änderung gewinnt
+   * (Uhrzeit des Geräts, auf dem sie gemacht wurde). Gelesen wird so oft wie die Sicherung und
+   * immer, bevor eine eigene Änderung hochgeladen wird.
+   */
+  async syncCategories(uid) {
+    const store = this.store;
+    const now = this.now();
+    const pending = store.state.categories.dirty;
+    if (!pending && this.categoriesAt !== 0 && now - this.categoriesAt < HISTORY_REFRESH_MS) return true;
+    const path = 'settings/' + uid;
+    const read = await this.rest.get(path);
+    if (read.outcome === RETRY) return false;
+    if (this.uid !== uid) return true;
+    if (read.outcome === DENIED) {
+      this.problem = DENIED;
+      return true;
+    }
+    store.applyRemoteCategories(read.data);
+    this.categoriesAt = now;
+    const value = store.state.categories.dirty ? store.cloudCategories() : null;
+    if (!value) return true;
+    const write = await this.rest.put(path, value);
+    if (write.outcome === RETRY) return false;
+    if (this.uid !== uid) return true;
+    if (write.outcome === OK) store.confirmCategories(value);
+    else this.problem = DENIED;
     return true;
   }
 

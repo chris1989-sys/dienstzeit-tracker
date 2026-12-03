@@ -26,10 +26,10 @@ Schaltflächen den Hinweis „Dieses Gerät ist für die Web-App zu alt“ (Absc
 
 | Bereich | Verhalten |
 | --- | --- |
-| Tracker | Dienstbeginn/Dienstende, Prozent von 480 Minuten (über 100 % läuft weiter), Pannen-Zähler mit + und − (bei jedem Dienstbeginn wieder 0), automatisches Dienstende 10:45 Stunden nach Dienstbeginn (10 Stunden Arbeitszeit plus 45 Minuten Pause), „Rückgängig“ nach einem Dienstende. Die Prozentanzeige rechnet der Browser laufend aus dem gespeicherten Dienstbeginn. |
-| Historie | Alle abgeschlossenen Schichten mit Datum, Beginn, Ende, Dauer und Pannen. |
+| Tracker | Dienstbeginn/Dienstende mit Abfrage zum Dienstbeginn (genau, aufgerundet, abgerundet oder frei eingegeben; bis 30 Minuten in die Zukunft), Prozent von 480 Minuten (über 100 % läuft weiter), Zähler für Pannen und Mitgliedschaften mit + und − (bei jedem Dienstbeginn wieder 0) – auf Wunsch mit Unterkategorien und SEPA-Lastschriften (Einstellungen, Zahnrad oben; Aufschlüsselung per Tipp auf die Summe), automatisches Dienstende 10:45 Stunden nach Dienstbeginn (10 Stunden Arbeitszeit plus 45 Minuten Pause), „Rückgängig“ nach einem Dienstende. Die Prozentanzeige rechnet der Browser laufend aus dem gespeicherten Dienstbeginn. |
+| Historie | Alle abgeschlossenen Schichten mit Datum, Beginn, Ende, Dauer, Pannen und Mitgliedschaften; mit Unterkategorien ist jede Summe antippbar (Aufschlüsselung, nur lesend). |
 | Ohne Anmeldung | Der Tracker arbeitet nur im Speicher des Browsers. Es wird keine Verbindung zur Datenbank aufgebaut. |
-| Mit Anmeldung | Der laufende Dienst und die Historie liegen zusätzlich im Konto (`/shift`, `/history`), dazu „Freunde im Dienst“ wie in der Android-App. |
+| Mit Anmeldung | Der laufende Dienst und die Historie liegen zusätzlich im Konto (`/shift`, `/history`) – samt aller Zähler –, die Auswahl der Unterkategorien unter `/settings`, dazu „Freunde im Dienst“ wie in der Android-App. |
 | Freunde | Wie in der Android-App. Zu Freunden im Dienst stehen das voraussichtliche Dienstende (8 Stunden nach Beginn) und die Restzeit, danach die Überstunden. Offene Freundschaftsanfragen zeigt eine rote Zahl am Freunde-Symbol in der Kopfzeile. |
 | Hinweise | Bei 50 %, eine Stunde vor Schluss, 8:45 Stunden nach Dienstbeginn („Achte auf deine 2. Pause vor der 9. Stunde.“) und beim automatischen Dienstende. Ist die Seite offen, zeigt sie den Hinweis selbst; ist sie zu, kommt er als Push-Nachricht vom Push-Dienst (Abschnitt 6). |
 

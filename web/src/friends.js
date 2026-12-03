@@ -226,6 +226,7 @@ export async function deleteAccountData(uid) {
     ['users/' + uid]: null,
     ['shift/' + uid]: null,
     ['history/' + uid]: null,
+    ['settings/' + uid]: null,
   };
   if (code) {
     changes['codes/' + code] = null;

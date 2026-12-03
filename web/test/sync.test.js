@@ -2,6 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeBackend, device, memoryStorage, T0, MIN, HOUR } from './helpers.js';
 
+/** Zähler ohne Unterkategorien, Mitgliedschaften und SEPA (so sieht ein Dienst ohne diese Eingaben aus). */
+const Z = { pannenDetail: {}, mitglieder: 0, mitgliederDetail: {}, sepa: 0 };
+
 const UID = 'anna';
 
 /** Angemeldetes Gerät, erster Abgleich schon gelaufen. */
@@ -81,7 +84,7 @@ test('Ohne Netz und Seite zwischendurch geschlossen: beim nächsten Öffnen wird
   second.clock.now = T0 + 3 * HOUR;
   second.sync.setUser(UID);
   await second.sync.flush();
-  assert.deepEqual(second.store.state.shift, { start: T0, pannen: 1, updatedAt: T0 + HOUR });
+  assert.deepEqual(second.store.state.shift, { start: T0, pannen: 1, ...Z, updatedAt: T0 + HOUR });
   second.store.endShift(T0 + 4 * HOUR);
   await second.sync.flush();
   // Wieder zu. Tags darauf mit Netz geöffnet.
@@ -124,7 +127,7 @@ test('Neues Gerät: nach der Anmeldung kommt die gesicherte Historie von selbst 
   const fresh = await signedIn(backend, { now: T0 + 4 * 24 * HOUR });
   assert.equal(fresh.store.historyList().length, 3);
   assert.equal(fresh.sync.restored, 3);
-  assert.deepEqual(fresh.store.historyList()[0], { start: T0 + 2 * 24 * HOUR, end: T0 + 2 * 24 * HOUR + 8 * HOUR, pannen: 1 });
+  assert.deepEqual(fresh.store.historyList()[0], { start: T0 + 2 * 24 * HOUR, end: T0 + 2 * 24 * HOUR + 8 * HOUR, pannen: 1, ...Z });
   assert.equal(fresh.sync.pending(), false, 'nichts davon muss wieder hochgeladen werden');
   assert.equal(backend.log.filter((line) => line.startsWith('PATCH history')).length, 1);
 });
@@ -179,7 +182,7 @@ test('Zwei Geräte: Beginn auf dem einen, Ende auf dem anderen', async () => {
   phone.clock.now = T0 + 6 * HOUR + MIN;
   await phone.sync.flush();
   assert.equal(phone.store.state.shift, null, 'auch auf dem Handy ist der Dienst beendet');
-  assert.deepEqual(phone.store.historyList(), [{ start: T0, end: T0 + 6 * HOUR, pannen: 1 }]);
+  assert.deepEqual(phone.store.historyList(), [{ start: T0, end: T0 + 6 * HOUR, pannen: 1, ...Z }]);
   assert.equal(phone.sync.pending(), false);
 });
 

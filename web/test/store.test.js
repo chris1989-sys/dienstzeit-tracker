@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 import { Store, STORAGE_KEY, sanitize, emptyState } from '../src/store.js';
 import { memoryStorage, T0, MIN, HOUR } from './helpers.js';
 
+/** Zähler ohne Unterkategorien, Mitgliedschaften und SEPA (so sieht ein Dienst ohne diese Eingaben aus). */
+const Z = { pannenDetail: {}, mitglieder: 0, mitgliederDetail: {}, sepa: 0 };
+
 const fresh = () => new Store(memoryStorage());
 
 test('Dienstbeginn merkt sich die Uhrzeit des Geräts und setzt den Pannen-Zähler auf 0', () => {
   const store = fresh();
   const shift = store.startShift(T0);
-  assert.deepEqual(shift, { start: T0, pannen: 0, updatedAt: T0 });
+  assert.deepEqual(shift, { start: T0, pannen: 0, ...Z, updatedAt: T0 });
   assert.equal(store.state.shiftDirty, true);
   assert.equal(store.startShift(T0 + MIN), null, 'kein zweiter Dienst, solange einer läuft');
 });
@@ -21,7 +24,7 @@ test('Pannen-Zähler: hoch, runter, nie unter 0, höchstens 999 – jede Änderu
   assert.equal(store.changePannen(1, T0 + 5 * MIN), true);
   assert.equal(store.changePannen(1, T0 + 9 * MIN), true);
   assert.equal(store.changePannen(-1, T0 + 12 * MIN), true);
-  assert.deepEqual(store.state.shift, { start: T0, pannen: 1, updatedAt: T0 + 12 * MIN });
+  assert.deepEqual(store.state.shift, { start: T0, pannen: 1, ...Z, updatedAt: T0 + 12 * MIN });
   store.state.shift.pannen = 999;
   assert.equal(store.changePannen(1, T0 + 13 * MIN), false);
 });
@@ -32,7 +35,7 @@ test('Dienstende legt den Eintrag in die Historie; der nächste Dienst zählt Pa
   store.changePannen(1, T0 + HOUR);
   store.changePannen(1, T0 + 2 * HOUR);
   const entry = store.endShift(T0 + 8 * HOUR + 5 * MIN);
-  assert.deepEqual(entry, { start: T0, end: T0 + 8 * HOUR + 5 * MIN, pannen: 2, dirty: true });
+  assert.deepEqual(entry, { start: T0, end: T0 + 8 * HOUR + 5 * MIN, pannen: 2, ...Z, dirty: true });
   assert.equal(store.state.shift, null);
   assert.deepEqual(store.historyList(), [entry]);
   assert.equal(store.lastFinished().pannen, 2);
@@ -49,7 +52,7 @@ test('Rückgängig nimmt das Dienstende zurück und merkt die Löschung der Sich
   store.changePannen(1, T0 + MIN);
   store.endShift(T0 + 3 * HOUR);
   assert.equal(store.undoEnd(T0, T0 + 3 * HOUR + 1000), true);
-  assert.deepEqual(store.state.shift, { start: T0, pannen: 1, updatedAt: T0 + 3 * HOUR + 1000 });
+  assert.deepEqual(store.state.shift, { start: T0, pannen: 1, ...Z, updatedAt: T0 + 3 * HOUR + 1000 });
   assert.deepEqual(store.state.history, {});
   assert.deepEqual(store.state.deletes, [T0]);
   assert.equal(store.undoEnd(T0, T0 + 4 * HOUR), false, 'nur direkt nach dem Dienstende');
@@ -119,7 +122,7 @@ test('Automatisches Dienstende: 10:45 Stunden nach Beginn – mit Ende genau dan
   store.changePannen(1, T0 + HOUR);
   assert.equal(store.tick(T0 + 10 * HOUR + 44 * MIN).autoEnded, null, 'vorher läuft der Dienst weiter');
   const result = store.tick(T0 + 13 * HOUR); // Seite erst Stunden später wieder geöffnet
-  assert.deepEqual(result.autoEnded, { start: T0, end: T0 + 645 * MIN, pannen: 1, dirty: true, auto: true });
+  assert.deepEqual(result.autoEnded, { start: T0, end: T0 + 645 * MIN, pannen: 1, ...Z, dirty: true, auto: true });
   assert.equal(store.state.shift, null);
   assert.equal(store.undoEnd(T0, T0 + 13 * HOUR), false, 'ein automatisches Ende lässt sich nicht zurücknehmen');
 });
@@ -130,7 +133,7 @@ test('Der Stand übersteht das Schließen der Seite', () => {
   first.startShift(T0);
   first.changePannen(1, T0 + MIN);
   const second = new Store(storage);
-  assert.deepEqual(second.state.shift, { start: T0, pannen: 1, updatedAt: T0 + MIN });
+  assert.deepEqual(second.state.shift, { start: T0, pannen: 1, ...Z, updatedAt: T0 + MIN });
   assert.equal(second.state.shiftDirty, true);
   second.endShift(T0 + HOUR);
   const third = new Store(storage);
@@ -157,7 +160,7 @@ test('Kaputte oder fremde Daten im Speicher werden verworfen', () => {
     push: { wanted: true, fid: 5 },
   });
   assert.equal(state.shift, null);
-  assert.deepEqual(state.history, { [String(T0)]: { start: T0, end: T0 + HOUR, pannen: 1, dirty: true } });
+  assert.deepEqual(state.history, { [String(T0)]: { start: T0, end: T0 + HOUR, pannen: 1, ...Z, dirty: true } });
   assert.deepEqual(state.deletes, [T0]);
   assert.equal(state.notify, 'always');
   assert.deepEqual(state.push, { wanted: true, fid: null, uploaded: null });
@@ -170,7 +173,7 @@ test('Abgleich des laufenden Dienstes: die jüngere Eingabe gewinnt (Uhrzeit des
   // Nichts Eigenes offen: der Stand im Konto wird übernommen.
   let store = fresh();
   assert.deepEqual(store.reconcileShift({ start: T0, pannen: 2, updatedAt: T0 + MIN }), { action: 'none' });
-  assert.deepEqual(store.state.shift, { start: T0, pannen: 2, updatedAt: T0 + MIN });
+  assert.deepEqual(store.state.shift, { start: T0, pannen: 2, ...Z, updatedAt: T0 + MIN });
   assert.deepEqual(store.reconcileShift(null), { action: 'none' });
   assert.equal(store.state.shift, null);
 

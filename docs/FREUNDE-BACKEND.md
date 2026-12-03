@@ -155,16 +155,28 @@ sechsstelliger Freundescode (erste Ziffer nie 0).
 
 /shift/<uid>                      laufender Dienst eines Nutzers der Web-App – nur er selbst;
                                   existiert nur, solange der Dienst läuft
-    start       Dienstbeginn (Uhr des Geräts)
-    pannen      Pannen-Zähler, 0–999
+    start       offizieller Dienstbeginn (Uhr des Geräts; auf Wunsch korrigiert, bis zu
+                30 Minuten in der Zukunft)
+    pannen      Pannen insgesamt, 0–999
+    pannenDetail       davon je Unterkategorie { weiterfahrt: 2, … } – nur Werte ab 1 (optional)
+    mitglieder         Mitgliedschaften insgesamt, 0–999 (optional, fehlt = 0)
+    mitgliederDetail   davon je Unterkategorie (optional)
+    sepa               SEPA-Lastschriften – NICHT Teil der Mitgliedschaften (optional)
     updatedAt   Zeit der letzten Eingabe (Uhr des Geräts)
 
 /history/<uid>/<start>            Sicherung einer abgeschlossenen Schicht – nur der Nutzer selbst;
                                   <start> = Dienstbeginn als 13 Ziffern
     start       Dienstbeginn
     end         Dienstende (höchstens 10:45 Stunden nach dem Beginn)
-    pannen      Pannen-Zähler, 0–999
+    pannen      Pannen insgesamt, 0–999
+    pannenDetail, mitglieder, mitgliederDetail, sepa   wie unter /shift (optional)
     auto        true, wenn automatisch beendet – 10:45 Stunden nach dem Beginn (fehlt sonst)
+
+/settings/<uid>                   Einstellungen, die mit dem Konto wandern – nur der Nutzer selbst
+    pannen      { weiterfahrt: true, … }   angehakte Pannen-Unterkategorien (optional)
+    mitglieder  { kind: true, … }          angehakte Mitgliedschafts-Unterkategorien (optional)
+    sepa        true, wenn SEPA-Lastschriften gezählt werden (optional)
+    updatedAt   Zeit der letzten Änderung (Uhr des Geräts) – die jüngere Änderung gewinnt
 
 /pushState/<uid>         = Zeit   Merkliste des Push-Dienstes („für diesen Dienstbeginn schon
                                   gemeldet“). Für Clients gesperrt.
@@ -174,7 +186,15 @@ sechsstelliger Freundescode (erste Ziffer nie 0).
 ```
 
 Datum und Dauer einer Schicht stehen nicht eigens in der Sicherung – sie ergeben sich aus
-Beginn und Ende. Die Android-App führt den laufenden Dienst nur auf dem Handy und schreibt
+Beginn und Ende.
+
+Schlüssel der Unterkategorien – Pannen: `weiterfahrt`, `weiterfahrtBeschraenkt`,
+`keineAktion`, `selbstGeschleppt`, `fehlfahrt`, `abschleppenPhz`, `blSchutzbrief`,
+`batterien`; Mitgliedschaften: `kind`, `basisEinzel`, `basisPartner`, `plusEinzel`,
+`plusPartner`, `premiumEinzel`, `premiumPartner`, `upgradePlus`, `upgradePremium`. Sie
+stehen so in den Regeln, in `core/Tally.kt` und `web/src/tally.js` und dürfen nie
+umbenannt werden. Die Summe einer Unterteilung ist nie größer als die Gesamtzahl (der Rest
+wurde ohne Unterkategorie gezählt); ältere App-Versionen lesen weiterhin nur `pannen`. Die Android-App führt den laufenden Dienst nur auf dem Handy und schreibt
 `/shift` nicht; sie benutzt von den neuen Pfaden nur `/history`.
 
 `<fid>` ist die Firebase-Installations-Kennung des Geräts – die Adresse, an die FCM zustellt.
@@ -186,12 +206,13 @@ Beginn und Ende. Die Android-App führt den laufenden Dienst nur auf dem Handy u
 | `/users/<uid>` | nur der Nutzer | nur der Nutzer. `code` nur einmal und nur passend zu `/codes`. Feste Liste erlaubter Felder. |
 | `/codes/<code>` | niemand | Anlegen: nur für sich selbst, nur wenn man noch keinen Code hat, zusammen mit `/users/<uid>/code`. Löschen: nur der Inhaber, zusammen mit seinem `code` und nur bei leerem Anfragen-Eingang. |
 | `/profiles/<uid>` | der Nutzer und bestätigte Freunde | nur der Nutzer |
-| `/status/<uid>` | der Nutzer und bestätigte Freunde | nur der Nutzer. `since` höchstens 15 Minuten in der Zukunft und höchstens 11 Stunden alt (10:45 Stunden Dienst plus 15 Minuten Abweichung der Uhr). |
+| `/status/<uid>` | der Nutzer und bestätigte Freunde | nur der Nutzer. `since` höchstens 45 Minuten in der Zukunft (aufgerundeter Dienstbeginn bis 30 Minuten plus 15 Minuten Abweichung der Uhr) und höchstens 11 Stunden alt (10:45 Stunden Dienst plus 15 Minuten Abweichung). |
 | `/requests/<code>` | der Inhaber des Codes (ganzer Eingang) | der Inhaber darf den ganzen Eingang leeren |
 | `/requests/<code>/<von>` | der Absender (nur seine eigene Anfrage) | Anlegen: nur der Absender unter seiner `uid`, nur wenn es den Code gibt, er nicht der eigene ist und man mit dem Inhaber noch nicht befreundet ist; `name` und `code` müssen den eigenen Daten entsprechen. Löschen: Absender oder Inhaber. |
 | `/friends/<uid>` | nur der Nutzer | Anlegen: nur wer eine an den **eigenen** Code gerichtete Anfrage des anderen annimmt – und nur beide Richtungen in einem Schritt. Löschen: jede der beiden Seiten, nur beide Richtungen in einem Schritt. |
-| `/shift/<uid>` | nur der Nutzer | nur der Nutzer. `start` höchstens 15 Minuten in der Zukunft und höchstens 11 Stunden alt; `updatedAt` nicht vor `start`. Feste Liste erlaubter Felder. |
-| `/history/<uid>` | nur der Nutzer | nur der Nutzer. Schlüssel aus 13 Ziffern; `end` nicht vor `start`, höchstens 10:45 Stunden danach und höchstens 15 Minuten in der Zukunft; `pannen` ganze Zahl von 0 bis 999. Feste Liste erlaubter Felder. |
+| `/shift/<uid>` | nur der Nutzer | nur der Nutzer. `start` höchstens 45 Minuten in der Zukunft und höchstens 11 Stunden alt; `updatedAt` höchstens 30 Minuten vor `start`. Zähler ganze Zahlen von 0 bis 999, Unterkategorien nur bekannte Schlüssel mit Werten ab 1. Feste Liste erlaubter Felder. |
+| `/history/<uid>` | nur der Nutzer | nur der Nutzer. Schlüssel aus 13 Ziffern; `end` nicht vor `start`, höchstens 10:45 Stunden danach und höchstens 45 Minuten in der Zukunft; Zähler wie unter `/shift`. Feste Liste erlaubter Felder. |
+| `/settings/<uid>` | nur der Nutzer | nur der Nutzer. `updatedAt` Pflicht; nur bekannte Unterkategorien mit dem Wert `true`. |
 | `/pushState`, `/shiftPush` | niemand | niemand (nur der Push-Dienst mit Verwaltungszugriff) |
 
 „Bestätigter Freund von X“ heißt in den Regeln immer: `/friends/X/<ich>` **und**
@@ -361,7 +382,11 @@ im Dienst bin) oder `off`.
 
 Ablauf:
 
-1. Unter `/status/<uid>` erscheint ein Dienst (neu oder mit anderem `since`).
+1. Unter `/status/<uid>` erscheint ein Dienst (neu oder mit anderem `since`). Der Push-Dienst
+   wartet zwei Minuten, ob er sich noch ändert: Wer den Dienstbeginn gleich nach dem Tipp
+   korrigiert (aufrunden, abrunden, freie Uhrzeit), löst so nur **eine** Meldung aus – mit dem
+   korrigierten Beginn. Endet der Dienst in dieser Zeit, geht nichts hinaus. Gilt ab Push-Dienst
+   Version 5 (App 1.7); die Freundesliste zeigt den Status sofort.
 2. Der Push-Dienst prüft in `/pushState/<uid>`, ob dieser Dienstbeginn schon gemeldet wurde.
 3. Für jeden **bestätigten** Freund, dessen `notify` nicht `off` ist, schickt er an jedes
    eingetragene Gerät (höchstens 10 je Nutzer) eine FCM-Nachricht, die **nur Daten** enthält:

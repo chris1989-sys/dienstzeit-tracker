@@ -72,6 +72,17 @@
             android:parentActivityName=".ui.MainActivity" />
 
         <activity
+            android:name=".ui.CountsActivity"
+            android:exported="false"
+            android:parentActivityName=".ui.MainActivity" />
+
+        <activity
+            android:name=".ui.SettingsActivity"
+            android:exported="false"
+            android:label="@string/settings_title"
+            android:parentActivityName=".ui.MainActivity" />
+
+        <activity
             android:name=".ui.HelpActivity"
             android:exported="false"
             android:label="@string/help_title"

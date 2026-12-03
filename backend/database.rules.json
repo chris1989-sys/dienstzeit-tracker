@@ -69,7 +69,9 @@
      * sichtbar ist. Schreiben: nur der Nutzer selbst. Lesen: er selbst und bestaetigte Freunde.
      * "since" = Dienstbeginn (ms seit 1970). Ein Dienst endet spaetestens 10:45 Stunden nach
      * Beginn (10 Stunden Arbeitszeit + 45 Minuten Pause) - aelter darf der Eintrag nicht sein
-     * (+ 15 Min Uhren-Toleranz).
+     * (+ 15 Min Uhren-Toleranz). Der Beginn darf bis zu 45 Minuten in der Zukunft liegen: Beim
+     * Dienstbeginn laesst er sich auf die naechste volle oder halbe Stunde aufrunden (bis zu
+     * 30 Minuten) - dazu kommen die 15 Minuten Uhren-Toleranz.
      */
     "status": {
       "$uid": {
@@ -77,7 +79,7 @@
         ".write": "auth != null && auth.uid === $uid",
         ".validate": "newData.hasChildren(['state', 'since'])",
         "state": { ".validate": "newData.val() === 'onDuty'" },
-        "since": { ".validate": "newData.isNumber() && newData.val() <= now + 900000 && newData.val() > now - 39600000" },
+        "since": { ".validate": "newData.isNumber() && newData.val() <= now + 2700000 && newData.val() > now - 39600000" },
         "$other": { ".validate": false }
       }
     },
@@ -123,15 +125,31 @@
      * Der Eintrag existiert nur, solange der Dienst laeuft. Lesen und Schreiben: nur der Nutzer
      * selbst - Freunde sehen weiterhin nur /status. Alle Zeiten stammen von der Uhr des Geraets
      * im Moment des Ereignisses (Dienstbeginn bzw. letzte Aenderung), nicht vom Server.
+     * "start" ist der offizielle Dienstbeginn - auf Wunsch korrigiert (bis zu 30 Minuten
+     * aufgerundet oder frei eingegeben). "updatedAt" ist der Moment der letzten Eingabe; er
+     * liegt deshalb hoechstens 30 Minuten vor "start".
+     * Zaehler: "pannen" = Pannen insgesamt; "pannenDetail" = davon je Unterkategorie (nur Werte
+     * ab 1); "mitglieder" und "mitgliederDetail" ebenso fuer Mitgliedschaften; "sepa" =
+     * SEPA-Lastschriften (eigene Zahl, nicht Teil der Mitgliedschaften).
      */
     "shift": {
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         ".write": "auth != null && auth.uid === $uid",
         ".validate": "newData.hasChildren(['start', 'pannen', 'updatedAt'])",
-        "start": { ".validate": "newData.isNumber() && newData.val() <= now + 900000 && newData.val() > now - 39600000" },
+        "start": { ".validate": "newData.isNumber() && newData.val() <= now + 2700000 && newData.val() > now - 39600000" },
         "pannen": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999 && newData.val() % 1 === 0" },
-        "updatedAt": { ".validate": "newData.isNumber() && newData.val() >= newData.parent().child('start').val() && newData.val() <= now + 900000" },
+        "pannenDetail": {
+          ".validate": "newData.hasChildren()",
+          "$art": { ".validate": "$art.matches(/^(weiterfahrt|weiterfahrtBeschraenkt|keineAktion|selbstGeschleppt|fehlfahrt|abschleppenPhz|blSchutzbrief|batterien)$/) && newData.isNumber() && newData.val() >= 1 && newData.val() <= 999 && newData.val() % 1 === 0" }
+        },
+        "mitglieder": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999 && newData.val() % 1 === 0" },
+        "mitgliederDetail": {
+          ".validate": "newData.hasChildren()",
+          "$art": { ".validate": "$art.matches(/^(kind|basisEinzel|basisPartner|plusEinzel|plusPartner|premiumEinzel|premiumPartner|upgradePlus|upgradePremium)$/) && newData.isNumber() && newData.val() >= 1 && newData.val() <= 999 && newData.val() % 1 === 0" }
+        },
+        "sepa": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999 && newData.val() % 1 === 0" },
+        "updatedAt": { ".validate": "newData.isNumber() && newData.val() >= newData.parent().child('start').val() - 1800000 && newData.val() <= now + 900000" },
         "$other": { ".validate": false }
       }
     },
@@ -141,6 +159,8 @@
      * (Millisekunden seit 1970, 13 Ziffern). Lesen und Schreiben: ausschliesslich der Nutzer selbst,
      * ohne Ausnahme - auch bestaetigte Freunde sehen davon nichts. Eine Schicht dauert hoechstens
      * 10:45 Stunden (10 Stunden Arbeitszeit + 45 Minuten Pause, dann endet sie automatisch).
+     * Ein aufgerundeter Dienstbeginn kann bis zu 30 Minuten nach dem Tipp liegen - deshalb darf
+     * auch das Ende bis zu 45 Minuten in der Zukunft liegen. Zaehler wie unter /shift.
      */
     "history": {
       "$uid": {
@@ -149,11 +169,46 @@
         "$start": {
           ".validate": "$start.matches(/^[0-9]{13}$/) && newData.hasChildren(['start', 'end', 'pannen'])",
           "start": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() % 1 === 0" },
-          "end": { ".validate": "newData.isNumber() && newData.val() >= newData.parent().child('start').val() && newData.val() <= newData.parent().child('start').val() + 38700000 && newData.val() <= now + 900000" },
+          "end": { ".validate": "newData.isNumber() && newData.val() >= newData.parent().child('start').val() && newData.val() <= newData.parent().child('start').val() + 38700000 && newData.val() <= now + 2700000" },
           "pannen": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999 && newData.val() % 1 === 0" },
+          "pannenDetail": {
+            ".validate": "newData.hasChildren()",
+            "$art": { ".validate": "$art.matches(/^(weiterfahrt|weiterfahrtBeschraenkt|keineAktion|selbstGeschleppt|fehlfahrt|abschleppenPhz|blSchutzbrief|batterien)$/) && newData.isNumber() && newData.val() >= 1 && newData.val() <= 999 && newData.val() % 1 === 0" }
+          },
+          "mitglieder": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999 && newData.val() % 1 === 0" },
+          "mitgliederDetail": {
+            ".validate": "newData.hasChildren()",
+            "$art": { ".validate": "$art.matches(/^(kind|basisEinzel|basisPartner|plusEinzel|plusPartner|premiumEinzel|premiumPartner|upgradePlus|upgradePremium)$/) && newData.isNumber() && newData.val() >= 1 && newData.val() <= 999 && newData.val() % 1 === 0" }
+          },
+          "sepa": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999 && newData.val() % 1 === 0" },
           "auto": { ".validate": "newData.isBoolean()" },
           "$other": { ".validate": false }
         }
+      }
+    },
+
+    /*
+     * Einstellungen eines Nutzers, die mit seinem Konto wandern (Android-App und Web-App):
+     * welche Unterkategorien er bei Pannen und Mitgliedschaften zaehlt und ob er SEPA-
+     * Lastschriften zaehlt. Lesen und Schreiben: nur der Nutzer selbst. "updatedAt" = Moment der
+     * letzten Aenderung auf dem Geraet; die juengere Aenderung gewinnt.
+     */
+    "settings": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['updatedAt'])",
+        "updatedAt": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= now + 900000" },
+        "pannen": {
+          ".validate": "newData.hasChildren()",
+          "$art": { ".validate": "$art.matches(/^(weiterfahrt|weiterfahrtBeschraenkt|keineAktion|selbstGeschleppt|fehlfahrt|abschleppenPhz|blSchutzbrief|batterien)$/) && newData.val() === true" }
+        },
+        "mitglieder": {
+          ".validate": "newData.hasChildren()",
+          "$art": { ".validate": "$art.matches(/^(kind|basisEinzel|basisPartner|plusEinzel|plusPartner|premiumEinzel|premiumPartner|upgradePlus|upgradePremium)$/) && newData.val() === true" }
+        },
+        "sepa": { ".validate": "newData.val() === true" },
+        "$other": { ".validate": false }
       }
     }
 

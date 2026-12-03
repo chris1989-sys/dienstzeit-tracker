@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Dienstzeit Tracker</title>
-  <meta name="description" content="Dienstzeit im Blick: Prozentbalken, Pannen-Zähler, Historie mit Sicherung und Freunde im Dienst.">
+  <meta name="description" content="Dienstzeit im Blick: Prozentbalken, Pannen- und Mitgliedschafts-Zähler, Historie mit Sicherung und Freunde im Dienst.">
   <meta name="theme-color" content="#1F2A37">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -29,6 +29,9 @@
     <button id="friendsBarButton" class="icon-button" type="button" aria-label="Freunde im Dienst">
       <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M16,11c1.66,0 2.99,-1.34 2.99,-3S17.66,5 16,5c-1.66,0 -3,1.34 -3,3s1.34,3 3,3zM8,11c1.66,0 2.99,-1.34 2.99,-3S9.66,5 8,5C6.34,5 5,6.34 5,8s1.34,3 3,3zM8,13c-2.33,0 -7,1.17 -7,3.5L1,19h14v-2.5c0,-2.33 -4.67,-3.5 -7,-3.5zM16,13c-0.29,0 -0.62,0.02 -0.97,0.05 1.16,0.84 1.97,1.97 1.97,3.45L17,19h6v-2.5c0,-2.33 -4.67,-3.5 -7,-3.5z"/></svg>
       <span id="friendsBadge" class="count-badge" hidden></span>
+    </button>
+    <button id="settingsBarButton" class="icon-button" type="button" aria-label="Einstellungen">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94c0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94L14.4,2.81c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87C2.62,9.08 2.66,9.34 2.86,9.48l2.03,1.58C4.84,11.36 4.8,11.69 4.8,12s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.12,-0.22 0.07,-0.47 -0.12,-0.61L19.14,12.94zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6s3.6,1.62 3.6,3.6S13.98,15.6 12,15.6z"/></svg>
     </button>
     <button id="helpButton" class="text-button on-bar" type="button">Hilfe</button>
   </header>
@@ -56,6 +59,7 @@
       </div>
 
       <p id="statusText" class="status">Kein Dienst aktiv</p>
+      <p class="center"><button id="startEditButton" class="text-button small-link" type="button" hidden>Dienstbeginn ändern</button></p>
       <p id="percentText" class="percent">0 %</p>
       <p id="timeText" class="time">&nbsp;</p>
 
@@ -85,7 +89,8 @@
 
       <button id="shiftButton" class="shift-button" type="button">Dienstbeginn</button>
 
-      <div class="card">
+      <!-- Zähler: ohne Unterkategorien mit − und +, sonst nur die Summe – ein Tipp öffnet die Aufschlüsselung -->
+      <div id="pannenCard" class="card counter-card" data-area="pannen">
         <h2>Pannen heute</h2>
         <div class="counter">
           <button id="pannenMinus" class="round-button" type="button" aria-label="Eine Panne weniger" disabled>−</button>
@@ -93,6 +98,16 @@
           <button id="pannenPlus" class="round-button" type="button" aria-label="Eine Panne mehr" disabled>+</button>
         </div>
         <p id="pannenHint" class="small center">Zählt ab dem nächsten Dienstbeginn wieder von 0.</p>
+      </div>
+
+      <div id="mitgliederCard" class="card counter-card" data-area="mitglieder">
+        <h2>Mitgliedschaften heute</h2>
+        <div class="counter">
+          <button id="mitgliederMinus" class="round-button" type="button" aria-label="Eine Mitgliedschaft weniger" disabled>−</button>
+          <span id="mitgliederCount" class="counter-value" aria-live="polite">0</span>
+          <button id="mitgliederPlus" class="round-button" type="button" aria-label="Eine Mitgliedschaft mehr" disabled>+</button>
+        </div>
+        <p id="mitgliederHint" class="small center">Zählt ab dem nächsten Dienstbeginn wieder von 0.</p>
       </div>
 
       <div id="accountCard" class="card" hidden>
@@ -127,6 +142,36 @@
       <p id="historyBackup" class="small muted"></p>
       <p id="historyEmpty" class="empty" hidden>Noch keine Schichten gespeichert.</p>
       <ul id="historyList" class="list"></ul>
+    </section>
+
+    <!-- ================================================================ Aufschlüsselung -->
+    <section id="view-detail" class="view" hidden>
+      <p id="detailWhen" class="small muted"></p>
+      <div class="card center">
+        <p id="detailTotalLabel" class="small muted">Insgesamt</p>
+        <p id="detailTotal" class="counter-value">0</p>
+      </div>
+      <ul id="detailList" class="list detail-list"></ul>
+      <p id="detailNote" class="small muted"></p>
+      <button id="detailSettings" class="button text" type="button">Unterkategorien wählen</button>
+    </section>
+
+    <!-- ================================================================ Einstellungen -->
+    <section id="view-settings" class="view" hidden>
+      <div class="card">
+        <h2>Pannen – Unterkategorien</h2>
+        <p class="small">Hake an, was du einzeln zählen möchtest. Jede Erfassung zählt automatisch in „Pannen heute“ mit. Ohne Haken zählst du wie bisher nur die Gesamtzahl.</p>
+        <div id="settingsPannen" class="checks"></div>
+      </div>
+      <div class="card">
+        <h2>Mitgliedschaften – Unterkategorien</h2>
+        <p class="small">Jede Erfassung – auch die Upgrades – zählt automatisch in „Mitgliedschaften heute“ mit. Ohne Haken zählst du nur die Gesamtzahl.</p>
+        <div id="settingsMitglieder" class="checks"></div>
+        <h3>Zusätzlich</h3>
+        <label class="check"><input id="settingsSepa" type="checkbox"><span>SEPA-Lastschrift<span class="small muted block">eigener Zähler – zählt nicht zu den Mitgliedschaften</span></span></label>
+      </div>
+      <p class="small muted">Sobald du in einem Bereich etwas anhakst, zeigt die Startseite dort nur noch die Summe. Ein Tipp darauf öffnet die Aufschlüsselung mit einem Zähler je Unterkategorie – auch in der Historie.</p>
+      <p id="settingsSync" class="small muted"></p>
     </section>
 
     <!-- ================================================================ Freunde -->
@@ -229,7 +274,7 @@
       <div class="card">
         <h2>Sicherung der Historie</h2>
         <p id="backupState"></p>
-        <p class="small">Jede abgeschlossene Schicht (Beginn, Ende, Pannen) wird zusätzlich in deinem Konto gesichert. Meldest du dich auf einem neuen Gerät an – in dieser Web-App oder in der Android-App –, kommt die Historie von selbst zurück.</p>
+        <p class="small">Jede abgeschlossene Schicht (Beginn, Ende, Pannen, Mitgliedschaften samt Unterkategorien und SEPA) wird zusätzlich in deinem Konto gesichert, ebenso deine Auswahl der Unterkategorien. Meldest du dich auf einem neuen Gerät an – in dieser Web-App oder in der Android-App –, kommt die Historie von selbst zurück.</p>
       </div>
 
       <div class="card">
@@ -244,7 +289,8 @@
         <p class="small">Ohne Anmeldung bleibt alles in diesem Browser. Mit Anmeldung wird gespeichert, was die Funktionen brauchen:</p>
         <ul class="small bullets">
           <li>eine anonyme Kennnummer deines Google-Kontos – keine E-Mail-Adresse, kein Name, kein Profilbild</li>
-          <li>dein laufender Dienst (Beginn, Pannen-Zähler) und die Sicherung deiner abgeschlossenen Schichten – für andere Nutzer nicht lesbar</li>
+          <li>dein laufender Dienst (Beginn und Zähler) und die Sicherung deiner abgeschlossenen Schichten – für andere Nutzer nicht lesbar</li>
+          <li>deine Einstellungen: welche Unterkategorien du zählst</li>
           <li>für Benachrichtigungen eine Geräte-Kennung dieses Browsers</li>
           <li>falls du „Freunde im Dienst“ einrichtest: dein Freundescode, dein Anzeigename, deine Freundschaften und offenen Anfragen sowie dein Status „im Dienst“ mit Dienstbeginn – nur solange du im Dienst und für Freunde sichtbar bist</li>
         </ul>
@@ -263,6 +309,14 @@
         <h2>So funktioniert es</h2>
         <p class="small">Tippe bei Schichtbeginn auf „Dienstbeginn“ und am Ende auf „Dienstende“. 100 % entsprechen 8 Stunden (die Pause ist darin schon enthalten); danach zählt die Anzeige als Überstunden weiter. Jede abgeschlossene Schicht steht in der Historie.</p>
         <p class="small">Pausen: Bis 9 Stunden Arbeitszeit gehören 30 Minuten Pause dazu, darüber 45 Minuten. Deshalb erinnert die App 8:45 Stunden nach Dienstbeginn an die 2. Pause. Nach 10 Stunden Arbeitszeit – das ist 10:45 Stunden nach Dienstbeginn – wird der Dienst automatisch beendet.</p>
+      </div>
+      <div class="card">
+        <h2>Dienstbeginn anpassen</h2>
+        <p class="small">Nach dem Tipp auf „Dienstbeginn“ bist du sofort im Dienst – auch für deine Freunde. Gleichzeitig fragt die App, ab wann dein Dienst zählt: genau jetzt, aufgerundet auf die nächste volle oder halbe Stunde oder abgerundet auf die vorherige. Für größere Abweichungen – etwa wenn du dich zwei Stunden zu spät angemeldet hast – gibst du die Uhrzeit frei ein. Diese Zeit gilt dann für alles: Prozentanzeige, Hinweise und das automatische Dienstende. Später änderst du sie über „Dienstbeginn ändern“ unter der Uhrzeit.</p>
+      </div>
+      <div class="card">
+        <h2>Pannen, Mitgliedschaften, Unterkategorien</h2>
+        <p class="small">Unter Einstellungen (Zahnrad oben) hakst du an, welche Unterkategorien du zählen möchtest – zum Beispiel „Fehlfahrt“ oder „Plus Partner“. Dann zeigt die Startseite nur noch die Summe; ein Tipp darauf öffnet die Aufschlüsselung mit einem Zähler je Unterkategorie. Jede Erfassung zählt automatisch in die Summe mit. SEPA-Lastschriften zählst du zusätzlich, sie gehören nicht zu den Mitgliedschaften. Ohne Haken bleibt alles wie bisher.</p>
       </div>
       <div class="card">
         <h2>Internet nötig</h2>
@@ -292,6 +346,24 @@
   </div>
 
   <div id="dialogShade" class="shade" hidden></div>
+  <dialog id="startDialog" class="dialog">
+    <form method="dialog" id="startForm">
+      <h2>Dienstbeginn</h2>
+      <p id="startText">Du bist im Dienst. Ab wann zählt dein Dienst?</p>
+      <div id="startChoices" class="choice-buttons"></div>
+      <div class="field">
+        <label for="startTime">Andere Uhrzeit</label>
+        <div class="row">
+          <input id="startTime" type="time" step="60">
+          <button id="startTimeApply" class="button tonal" type="button">Übernehmen</button>
+        </div>
+      </div>
+      <p id="startError" class="error" hidden></p>
+      <div class="dialog-actions">
+        <button id="startClose" class="text-button strong" type="button">Passt so</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="dialog" class="dialog">
     <form method="dialog">
       <h2 id="dialogTitle"></h2>

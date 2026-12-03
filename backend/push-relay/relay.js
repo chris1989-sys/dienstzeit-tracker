@@ -45,6 +45,21 @@ const SHIFT_SECOND_BREAK_MS = 8 * HOUR + 45 * MINUTE;
 const SHIFT_SECOND_BREAK_UNTIL_MS = 9 * HOUR + 30 * MINUTE;
 /** Uhren-Toleranz zwischen Handy und Server. */
 const CLOCK_SKEW_MS = 15 * MINUTE;
+/**
+ * Den Dienstbeginn kann man beim Start auf die naechste volle oder halbe Stunde aufrunden - er
+ * liegt dann bis zu 30 Minuten in der Zukunft.
+ */
+const START_FUTURE_MS = 30 * MINUTE;
+/**
+ * Ein neuer Dienstbeginn wird Freunden erst gemeldet, wenn der Status so lange unveraendert
+ * besteht. Wer die Uhrzeit gleich nach dem Tipp auf "Dienstbeginn" korrigiert, loest so nur eine
+ * Meldung aus - mit dem korrigierten Beginn.
+ */
+const STATUS_SETTLE_MS = 2 * MINUTE;
+
+/** Unterkategorien, wie sie unter /shift und /history stehen duerfen (siehe database.rules.json). */
+const PANNEN_ARTEN = ['weiterfahrt', 'weiterfahrtBeschraenkt', 'keineAktion', 'selbstGeschleppt', 'fehlfahrt', 'abschleppenPhz', 'blSchutzbrief', 'batterien'];
+const MITGLIEDER_ARTEN = ['kind', 'basisEinzel', 'basisPartner', 'plusEinzel', 'plusPartner', 'premiumEinzel', 'premiumPartner', 'upgradePlus', 'upgradePremium'];
 /** So lange stellt Google eine Nachricht noch zu, wenn das Geraet gerade nicht erreichbar ist. */
 const PUSH_TTL_MS = 2 * HOUR;
 /** Hinweise zum eigenen Dienst veralten schneller. */
@@ -83,7 +98,31 @@ function isValidStatus(value, nowMs) {
     value.state === 'onDuty' &&
     typeof value.since === 'number' &&
     value.since > nowMs - DUTY_MAX_MS &&
-    value.since <= nowMs + CLOCK_SKEW_MS;
+    value.since <= nowMs + START_FUTURE_MS + CLOCK_SKEW_MS;
+}
+
+const isCount = (n, min) => Number.isInteger(n) && n >= min && n <= 999;
+
+function detailOf(value, keys) {
+  const out = {};
+  if (!value || typeof value !== 'object') return out;
+  for (const key of keys) if (isCount(value[key], 1)) out[key] = value[key];
+  return out;
+}
+
+/**
+ * Die Zaehler eines laufenden Dienstes, wie sie in die Sicherung uebernommen werden: nur gueltige
+ * Werte, leere Zaehler fallen weg (so schreiben es auch die Apps).
+ */
+function tallyOf(value) {
+  const out = {};
+  const pannenDetail = detailOf(value.pannenDetail, PANNEN_ARTEN);
+  if (Object.keys(pannenDetail).length) out.pannenDetail = pannenDetail;
+  if (isCount(value.mitglieder, 1)) out.mitglieder = value.mitglieder;
+  const mitgliederDetail = detailOf(value.mitgliederDetail, MITGLIEDER_ARTEN);
+  if (Object.keys(mitgliederDetail).length) out.mitgliederDetail = mitgliederDetail;
+  if (isCount(value.sepa, 1)) out.sepa = value.sepa;
+  return out;
 }
 
 /** Laufender Dienst eines Web-Nutzers, wie er unter /shift/<uid> steht. */
@@ -161,7 +200,7 @@ function buildShiftMessage(fid, type, toUid, start) {
   };
 }
 
-function createRelay({ db, messaging, log = console.log, now = Date.now }) {
+function createRelay({ db, messaging, log = console.log, now = Date.now, statusSettleMs = STATUS_SETTLE_MS, timers = globalThis }) {
   let queue = Promise.resolve();
   let started = false;
   let statusRef = null;
@@ -170,6 +209,8 @@ function createRelay({ db, messaging, log = console.log, now = Date.now }) {
   const shifts = new Map();
   /** Zu welchem Dienst wurde was schon gemeldet: uid -> { start, half, lastHour, secondBreak }. */
   const memos = new Map();
+  /** Wartende Meldungen eines Dienstbeginns: uid -> Zeitgeber (siehe STATUS_SETTLE_MS). */
+  const statusTimers = new Map();
   const stats = { pushes: 0, duties: 0, deadDevices: 0, errors: 0, shiftHints: 0, autoEnded: 0 };
 
   /** Ereignisse nacheinander abarbeiten, damit sich zwei Aenderungen nicht ueberholen. */
@@ -253,7 +294,7 @@ function createRelay({ db, messaging, log = console.log, now = Date.now }) {
       let webAllowed = true;
       if (notify === 'onDuty' && devices.some(([, entry]) => entry.platform === 'web')) {
         const own = (await db.ref('shift/' + friendId).get()).val();
-        webAllowed = isShift(own) && own.start > now() - DUTY_MAX_MS && own.start <= now() + CLOCK_SKEW_MS;
+        webAllowed = isShift(own) && own.start > now() - DUTY_MAX_MS && own.start <= now() + START_FUTURE_MS + CLOCK_SKEW_MS;
       }
 
       let any = false;
@@ -350,7 +391,7 @@ function createRelay({ db, messaging, log = console.log, now = Date.now }) {
     const pannen = Number.isInteger(value.pannen) && value.pannen >= 0 && value.pannen <= 999 ? value.pannen : 0;
     // Hat der Nutzer diese Schicht gerade selbst beendet und gesichert (nur der laufende Dienst
     // stand noch da), bleibt sein Eintrag unveraendert.
-    const entry = { start: value.start, end: value.start + DUTY_MAX_MS, pannen, auto: true };
+    const entry = { start: value.start, end: value.start + DUTY_MAX_MS, pannen, ...tallyOf(value), auto: true };
     const saved = await db.ref(`history/${uid}/${value.start}`).transaction((current) => (current === null ? entry : undefined));
     // Der Status fuer Freunde gehoert zu diesem Dienst - dann endet er mit ihm.
     const status = (await db.ref('status/' + uid).get()).val();
@@ -423,9 +464,27 @@ function createRelay({ db, messaging, log = console.log, now = Date.now }) {
     const onError = (err) => { stats.errors += 1; log('FEHLER Datenbank-Verbindung: ' + (err && err.message ? err.message : err)); };
 
     statusRef = db.ref('status');
-    const onStatus = (snap) => { enqueue(() => handleStatus(snap.key, snap.val())); };
+    // Erst melden, wenn sich der Status eine Weile nicht mehr geaendert hat (siehe STATUS_SETTLE_MS) -
+    // dann mit dem Stand, der in diesem Moment in der Datenbank steht.
+    const onStatus = (snap) => {
+      const uid = snap.key;
+      if (statusTimers.has(uid)) timers.clearTimeout(statusTimers.get(uid));
+      if (statusSettleMs <= 0) {
+        enqueue(() => handleStatus(uid, snap.val()));
+        return;
+      }
+      statusTimers.set(uid, timers.setTimeout(() => {
+        statusTimers.delete(uid);
+        enqueue(async () => handleStatus(uid, (await db.ref('status/' + uid).get()).val()));
+      }, statusSettleMs));
+    };
     statusRef.on('child_added', onStatus, onError);
     statusRef.on('child_changed', onStatus, onError);
+    statusRef.on('child_removed', (snap) => {
+      if (!statusTimers.has(snap.key)) return;
+      timers.clearTimeout(statusTimers.get(snap.key));
+      statusTimers.delete(snap.key);
+    }, onError);
 
     shiftRef = db.ref('shift');
     const onShift = (snap) => {
@@ -447,6 +506,8 @@ function createRelay({ db, messaging, log = console.log, now = Date.now }) {
   }
 
   function stop() {
+    for (const timer of statusTimers.values()) timers.clearTimeout(timer);
+    statusTimers.clear();
     if (statusRef) statusRef.off();
     if (shiftRef) shiftRef.off();
     statusRef = null;
@@ -471,7 +532,8 @@ function createRelay({ db, messaging, log = console.log, now = Date.now }) {
 }
 
 module.exports = {
-  createRelay, buildMessage, buildShiftMessage, isValidStatus, isShift, evaluateShift,
+  createRelay, buildMessage, buildShiftMessage, isValidStatus, isShift, evaluateShift, tallyOf,
+  START_FUTURE_MS, STATUS_SETTLE_MS, PANNEN_ARTEN, MITGLIEDER_ARTEN,
   DUTY_MAX_MS, CLOCK_SKEW_MS, PUSH_TTL_MS, SHIFT_PUSH_TTL_MS, PUSH_STATE_KEEP_MS, MAX_DEVICES_PER_USER,
   SHIFT_HALF_MS, SHIFT_LAST_HOUR_MS, SHIFT_TARGET_MS, NEW_DEVICE_GRACE_MS, AUTO_END_NOTIFY_MAX_LATE_MS,
   SHIFT_SECOND_BREAK_MS, SHIFT_SECOND_BREAK_UNTIL_MS,

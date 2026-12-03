@@ -78,7 +78,7 @@ object FriendsMath {
      * Datenbank stehen (z. B. weil das Handy beim Dienstende aus war).
      */
     fun isOnDuty(since: Long?, now: Long): Boolean =
-        since != null && since > now - ShiftMath.AUTO_END_MS && since <= now + CLOCK_SKEW_MS
+        since != null && since > now - ShiftMath.AUTO_END_MS && since <= now + ShiftMath.START_FUTURE_MS + CLOCK_SKEW_MS
 
     /** Ausblick zu einem Freund im Dienst, siehe [dutyOutlook]. [minutes] = Restzeit bzw. Überstunden. */
     data class Outlook(val endMillis: Long, val overtime: Boolean, val minutes: Long)

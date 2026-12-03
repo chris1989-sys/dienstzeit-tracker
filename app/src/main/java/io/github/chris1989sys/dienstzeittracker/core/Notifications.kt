@@ -9,12 +9,14 @@ import android.content.Intent
 import android.os.Build
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
+import androidx.core.app.TaskStackBuilder
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import io.github.chris1989sys.dienstzeittracker.R
 import io.github.chris1989sys.dienstzeittracker.data.Shift
 import io.github.chris1989sys.dienstzeittracker.receiver.NotificationActionReceiver
 import io.github.chris1989sys.dienstzeittracker.ui.CarBar
+import io.github.chris1989sys.dienstzeittracker.ui.CountsActivity
 import io.github.chris1989sys.dienstzeittracker.ui.MainActivity
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -103,10 +105,17 @@ object Notifications {
 
         // Die Knöpfe liegen in der eigenen Ansicht statt in Androids Knopfzeile, weil Android
         // seine Knöpfe immer direkt nebeneinander setzt: "Panne +1" links, "Dienstende" rechts.
-        expanded.setOnClickPendingIntent(
-            R.id.notif_btn_panne,
-            actionIntent(context, NotificationActionReceiver.ACTION_ADD_PANNE, 201),
-        )
+        if (CategoryPrefs.current(context).detailMode(Area.PANNEN)) {
+            // Mit Unterkategorien öffnet der Knopf die Aufschlüsselung – dort wird die Panne
+            // gleich der richtigen Unterkategorie zugeordnet.
+            expanded.setTextViewText(R.id.notif_btn_panne, context.getString(R.string.notif_action_panne_detail))
+            expanded.setOnClickPendingIntent(R.id.notif_btn_panne, countsIntent(context))
+        } else {
+            expanded.setOnClickPendingIntent(
+                R.id.notif_btn_panne,
+                actionIntent(context, NotificationActionReceiver.ACTION_ADD_PANNE, 201),
+            )
+        }
         expanded.setOnClickPendingIntent(
             R.id.notif_btn_end,
             actionIntent(context, NotificationActionReceiver.ACTION_END_SHIFT, 202),
@@ -245,6 +254,12 @@ object Notifications {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
+
+    /** Aufschlüsselung der Pannen des laufenden Dienstes – mit der Startseite dahinter. */
+    private fun countsIntent(context: Context): PendingIntent =
+        TaskStackBuilder.create(context)
+            .addNextIntentWithParentStack(CountsActivity.intent(context, Area.PANNEN))
+            .getPendingIntent(205, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)!!
 
     private fun openApp(context: Context): PendingIntent {
         val intent = Intent(context, MainActivity::class.java)

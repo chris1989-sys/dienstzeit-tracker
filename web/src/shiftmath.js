@@ -21,6 +21,13 @@ export const SECOND_BREAK_UNTIL_MS = 570 * MINUTE_MS;
 export const AUTO_END_MS = 645 * MINUTE_MS;
 /** Toleranz zwischen der Uhr des Geräts und der des Servers. */
 export const CLOCK_SKEW_MS = 15 * MINUTE_MS;
+/**
+ * Den Dienstbeginn kann man beim Start auf die nächste volle oder halbe Stunde aufrunden – er
+ * liegt dann bis zu 30 Minuten in der Zukunft.
+ */
+export const START_FUTURE_MS = 30 * MINUTE_MS;
+/** So weit zurück lässt sich der Dienstbeginn höchstens legen – sonst wäre der Dienst schon vorbei. */
+export const START_PAST_MS = AUTO_END_MS - MINUTE_MS;
 export const PANNEN_MAX = 999;
 
 export function elapsedMs(start, now) {
@@ -75,9 +82,83 @@ export function evaluate(elapsed, notifiedHalf, notifiedLastHour, notifiedSecond
   };
 }
 
-/** Läuft ein Dienst mit Beginn `start` jetzt noch? (10:45 Stunden nach Beginn gilt er als beendet.) */
+/**
+ * Läuft ein Dienst mit Beginn `start` jetzt noch? (10:45 Stunden nach Beginn gilt er als beendet.)
+ * Ein aufgerundeter Beginn darf noch bevorstehen.
+ */
 export function isRunning(start, now) {
-  return typeof start === 'number' && start > now - AUTO_END_MS && start <= now + CLOCK_SKEW_MS;
+  return typeof start === 'number' && start > now - AUTO_END_MS && start <= now + START_FUTURE_MS + CLOCK_SKEW_MS;
+}
+
+// ------------------------------------------------------------------ Dienstbeginn korrigieren
+
+export function floorMinute(ms) {
+  return Math.floor(ms / MINUTE_MS) * MINUTE_MS;
+}
+
+/** Nächste volle oder halbe Stunde (Ortszeit); liegt die Minute schon darauf, bleibt sie. */
+export function roundUpHalfHour(t) {
+  const d = new Date(floorMinute(t));
+  const m = d.getMinutes();
+  if (m % 30 === 0) return d.getTime();
+  d.setMinutes(m < 30 ? 30 : 60, 0, 0);
+  return d.getTime();
+}
+
+/** Vorherige volle oder halbe Stunde (Ortszeit); liegt die Minute schon darauf, bleibt sie. */
+export function roundDownHalfHour(t) {
+  const d = new Date(floorMinute(t));
+  d.setMinutes(d.getMinutes() < 30 ? 0 : 30, 0, 0);
+  return d.getTime();
+}
+
+/**
+ * Die Schnellauswahl zum Dienstbeginn `t`: genau so, aufgerundet, abgerundet. Doppelte Uhrzeiten
+ * fallen weg (wer um 06:00 tippt, bekommt nur „06:00“).
+ */
+export function startChoices(t) {
+  const minute = floorMinute(t);
+  const out = [{ kind: 'exact', time: t }];
+  const up = roundUpHalfHour(t);
+  const down = roundDownHalfHour(t);
+  if (up !== minute) out.push({ kind: 'up', time: up });
+  if (down !== minute) out.push({ kind: 'down', time: down });
+  return out;
+}
+
+/**
+ * Uhrzeit der freien Eingabe → Zeitpunkt: der Tag (gestern, heute, morgen), an dem diese Uhrzeit
+ * `now` am nächsten liegt. So wird nach Mitternacht aus „22:00“ der Abend davor.
+ */
+export function resolveClock(hours, minutes, now) {
+  let best = null;
+  for (const offset of [-1, 0, 1]) {
+    const d = new Date(now);
+    d.setDate(d.getDate() + offset);
+    d.setHours(hours, minutes, 0, 0);
+    const t = d.getTime();
+    if (best === null || Math.abs(t - now) < Math.abs(best - now)) best = t;
+  }
+  return best;
+}
+
+/** „06:30“ → { hours: 6, minutes: 30 } oder null. */
+export function parseClock(text) {
+  const m = /^\s*([01]?\d|2[0-3])[:.]([0-5]\d)\s*$/.exec(String(text || ''));
+  return m ? { hours: Number(m[1]), minutes: Number(m[2]) } : null;
+}
+
+/**
+ * Darf `start` der Dienstbeginn sein? null = ja, sonst der Grund:
+ *  'zukunft'          mehr als 30 Minuten nach jetzt
+ *  'zu-frueh'         so lange her, dass der Dienst schon automatisch beendet wäre
+ *  'ueberschneidung'  vor dem Ende des letzten Dienstes
+ */
+export function checkStart(start, now, previousEnd = null) {
+  if (start > now + START_FUTURE_MS) return 'zukunft';
+  if (start < now - START_PAST_MS) return 'zu-frueh';
+  if (typeof previousEnd === 'number' && start < previousEnd) return 'ueberschneidung';
+  return null;
 }
 
 // ------------------------------------------------------------------ Datum und Uhrzeit

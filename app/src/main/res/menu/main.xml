@@ -7,6 +7,11 @@
         android:title="@string/action_friends"
         app:showAsAction="always" />
     <item
+        android:id="@+id/action_settings"
+        android:icon="@drawable/ic_settings"
+        android:title="@string/action_settings"
+        app:showAsAction="always" />
+    <item
         android:id="@+id/action_help"
         android:icon="@drawable/ic_info"
         android:title="@string/action_help"

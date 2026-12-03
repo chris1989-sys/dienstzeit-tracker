@@ -9,6 +9,7 @@ import * as friendsApi from './friends.js';
 import { RejectedError, OfflineError } from './friends.js';
 import * as M from './shiftmath.js';
 import * as FM from './friendsmath.js';
+import * as T from './tally.js';
 import { startLogin, completeLogin, devSignIn } from './login.js';
 import * as push from './push.js';
 
@@ -26,6 +27,8 @@ const TEXT = {
 const VIEWS = {
   home: { hash: '', title: 'Dienstzeit Tracker' },
   history: { hash: '#historie', title: 'Historie' },
+  detail: { hash: '#aufschluesselung', title: 'Aufschlüsselung' },
+  settings: { hash: '#einstellungen', title: 'Einstellungen' },
   friends: { hash: '#freunde', title: 'Freunde im Dienst' },
   account: { hash: '#konto', title: 'Konto und Sicherung' },
   help: { hash: '#hilfe', title: 'Hilfe' },
@@ -70,6 +73,8 @@ const ui = {
   updateReady: false,
   shiftLockUntil: 0,
   restoredShown: 0,
+  /** Offene Aufschlüsselung: { area: 'pannen' | 'mitglieder', start: null (laufender Dienst) | Dienstbeginn einer Schicht }. */
+  detail: null,
 };
 
 // ------------------------------------------------------------------ kleine Helfer
@@ -181,7 +186,10 @@ function info(title, text) {
 
 function viewFromHash() {
   const hash = location.hash;
-  for (const [name, view] of Object.entries(VIEWS)) if (view.hash && view.hash === hash) return name;
+  for (const [name, view] of Object.entries(VIEWS)) {
+    // Die Aufschlüsselung braucht ihren Bereich – nach einem Neuladen ist er nicht mehr bekannt.
+    if (view.hash && view.hash === hash) return name === 'detail' && !ui.detail ? 'home' : name;
+  }
   return 'home';
 }
 
@@ -207,11 +215,13 @@ function goHome() {
 function showView(view) {
   ui.view = view;
   for (const name of Object.keys(VIEWS)) show('view-' + name, name === view);
-  setText('barTitle', VIEWS[view].title);
-  document.title = view === 'home' ? 'Dienstzeit Tracker' : VIEWS[view].title + ' – Dienstzeit Tracker';
+  const title = view === 'detail' ? detailTitle() : VIEWS[view].title;
+  setText('barTitle', title);
+  document.title = view === 'home' ? 'Dienstzeit Tracker' : title + ' – Dienstzeit Tracker';
   show('backButton', view !== 'home');
   show('helpButton', view === 'home');
   show('friendsBarButton', view === 'home');
+  show('settingsBarButton', view === 'home');
   window.scrollTo(0, 0);
   render();
 }
@@ -234,6 +244,8 @@ function render() {
   renderRequestBadge();
   if (ui.view === 'home') renderHome(now);
   else if (ui.view === 'history') renderHistory();
+  else if (ui.view === 'detail') renderDetail();
+  else if (ui.view === 'settings') renderSettings();
   else if (ui.view === 'friends') renderFriends(now);
   else if (ui.view === 'account') renderAccount();
   else if (ui.view === 'help') setText('helpVersion', 'Version ' + APP_VERSION);
@@ -277,19 +289,18 @@ function renderHome(now) {
     const elapsed = M.elapsedMs(shift.start, now);
     const percent = M.percent(elapsed);
     const over = M.isOvertime(elapsed);
-    setText('statusText', 'Dienst läuft seit ' + M.formatTime(shift.start) + ' Uhr');
+    const ahead = shift.start > now; // aufgerundeter Beginn, der noch bevorsteht
+    setText('statusText', (ahead ? 'Dienst beginnt um ' : 'Dienst läuft seit ') + M.formatTime(shift.start) + ' Uhr');
     setText('percentText', percent + ' %');
     $('percentText').classList.toggle('over', over);
-    setText('timeText', over
-      ? M.formatDuration(elapsed) + ' Std. · Überstunden: ' + M.formatDuration(elapsed - M.TARGET_MS) + ' Std.'
-      : M.formatDuration(elapsed) + ' Std. von 8:00 Std.');
+    setText('timeText', ahead
+      ? 'Dienstbeginn in ' + M.formatDuration(Math.ceil((shift.start - now) / M.MINUTE_MS) * M.MINUTE_MS) + ' Std.'
+      : over
+        ? M.formatDuration(elapsed) + ' Std. · Überstunden: ' + M.formatDuration(elapsed - M.TARGET_MS) + ' Std.'
+        : M.formatDuration(elapsed) + ' Std. von 8:00 Std.');
     setProgress(M.barFraction(elapsed), over, percent);
     setText('infoText', '100 % um ' + M.formatTime(shift.start + M.TARGET_MS) + ' Uhr · automatisches Dienstende um ' +
       M.formatTime(shift.start + M.AUTO_END_MS) + ' Uhr');
-    setText('pannenCount', String(shift.pannen));
-    $('pannenMinus').disabled = shift.pannen <= 0;
-    $('pannenPlus').disabled = shift.pannen >= M.PANNEN_MAX;
-    setText('pannenHint', 'Wird mit der Schicht gespeichert.');
   } else {
     const last = store.lastFinished();
     setText('statusText', 'Kein Dienst aktiv');
@@ -300,12 +311,12 @@ function renderHome(now) {
       : ' ');
     setProgress(0, false, 0);
     setText('infoText', 'Tippe auf „Dienstbeginn“, sobald deine Schicht startet.');
-    // Der Zähler zeigt bis zum nächsten Dienstbeginn den Stand der letzten Schicht.
-    setText('pannenCount', String(last ? last.pannen : 0));
-    $('pannenMinus').disabled = true;
-    $('pannenPlus').disabled = true;
-    setText('pannenHint', 'Zählt ab dem nächsten Dienstbeginn wieder von 0.');
   }
+  show('startEditButton', !!shift);
+  // Die Zähler zeigen bis zum nächsten Dienstbeginn den Stand der letzten Schicht.
+  const source = shift || store.lastFinished();
+  renderCounter('pannen', source, !!shift);
+  renderCounter('mitglieder', source, !!shift);
 
   show('accountCard', ui.user === null);
   $('accountCardButton').disabled = ui.loginBusy;
@@ -317,6 +328,35 @@ function renderHome(now) {
   setText('friendsButton', active ? 'Freunde anzeigen' : 'Einrichten');
   setText('friendsSummary', friendsSummary(active, now));
   setText('versionText', 'Version ' + APP_VERSION + (DEV ? ' (Testbau)' : ''));
+}
+
+/**
+ * Zähler-Karte eines Bereichs. Ohne Unterkategorien: − und + wie bisher. Mit Unterkategorien:
+ * nur die Summe; die ganze Karte öffnet die Aufschlüsselung mit einem Zähler je Unterkategorie.
+ */
+function renderCounter(area, source, running) {
+  const a = T.AREAS[area];
+  const detail = T.detailMode(store.categories(), area);
+  const value = source ? T.readTally(source)[a.total] : 0;
+  const card = $(area + 'Card');
+  card.classList.toggle('tappable', detail);
+  if (detail) {
+    card.setAttribute('role', 'button');
+    card.tabIndex = 0;
+    card.setAttribute('aria-label', a.today + ': ' + value + ' – Aufschlüsselung öffnen');
+  } else {
+    card.removeAttribute('role');
+    card.removeAttribute('tabindex');
+    card.removeAttribute('aria-label');
+  }
+  setText(area + 'Count', String(value));
+  show(area + 'Minus', !detail);
+  show(area + 'Plus', !detail);
+  $(area + 'Minus').disabled = !running || value <= 0;
+  $(area + 'Plus').disabled = !running || value >= T.COUNT_MAX;
+  setText(area + 'Hint', running
+    ? (detail ? 'Antippen, um nach Unterkategorien zu zählen.' : 'Wird mit der Schicht gespeichert.')
+    : (detail ? 'Antippen für die Aufschlüsselung.' : 'Zählt ab dem nächsten Dienstbeginn wieder von 0.'));
 }
 
 function setProgress(fraction, over, percent) {
@@ -355,7 +395,7 @@ function renderHistory() {
   setText('historyBackup', backup);
   show('historyEmpty', entries.length === 0);
 
-  const key = JSON.stringify([entries, !!ui.user]);
+  const key = JSON.stringify([entries, !!ui.user, store.categories()]);
   const list = $('historyList');
   if (list.dataset.key === key) return;
   list.dataset.key = key;
@@ -366,11 +406,224 @@ function renderHistory() {
       el('p', { class: 'title', text: M.formatDate(entry.start) }),
       el('p', { class: 'line', text: M.formatTime(entry.start) + ' – ' + M.formatTime(entry.end) + ' Uhr' + (sameDay ? '' : ' (Folgetag)') }),
       el('p', { class: 'line', text: 'Dauer: ' + M.formatDuration(duration) + ' Std. (' + M.percent(duration) + ' %)' }),
-      el('p', { class: 'line', text: 'Pannen: ' + entry.pannen }),
+      countLine(entry, 'pannen'),
+      countLine(entry, 'mitglieder'),
       entry.auto ? el('p', { class: 'line', text: 'Automatisch beendet' }) : null,
       ui.user && entry.dirty ? el('span', { class: 'badge', text: 'wartet auf Sicherung' }) : null,
     ]);
   }));
+}
+
+/** Summe eines Bereichs in der Historie – mit Unterkategorien antippbar. */
+function countLine(entry, area) {
+  const a = T.AREAS[area];
+  const t = T.readTally(entry);
+  const text = a.title + ': ' + t[a.total] + (area === 'mitglieder' && t.sepa > 0 ? ' · SEPA: ' + t.sepa : '');
+  if (!T.detailMode(store.categories(), area)) return el('p', { class: 'line', text });
+  return el('button', {
+    class: 'history-count', type: 'button', text, 'aria-label': text + ' – Aufschlüsselung öffnen',
+    onclick: () => openDetail(area, entry.start),
+  });
+}
+
+// ------------------------------------------------------------------ Aufschlüsselung
+
+function openDetail(area, start = null) {
+  ui.detail = { area, start };
+  if (ui.view === 'detail') showView('detail');
+  else navigate('detail');
+}
+
+function detailTitle() {
+  if (!ui.detail) return VIEWS.detail.title;
+  const a = T.AREAS[ui.detail.area];
+  return ui.detail.start === null ? a.today : a.title;
+}
+
+function renderDetail() {
+  const d = ui.detail;
+  if (!d) return;
+  const a = T.AREAS[d.area];
+  const shift = store.state.shift;
+  const span = (entry) => M.formatDate(entry.start) + ', ' + M.formatTime(entry.start) + ' – ' + M.formatTime(entry.end) + ' Uhr';
+  let source = null;
+  let editable = false;
+  let when;
+  if (d.start === null && shift) {
+    source = shift;
+    editable = true;
+    when = 'Laufender Dienst seit ' + M.formatTime(shift.start) + ' Uhr';
+  } else if (d.start === null) {
+    source = store.lastFinished();
+    when = source ? 'Letzter Dienst: ' + span(source) : 'Noch keine Schicht gespeichert.';
+  } else {
+    source = store.state.history[String(d.start)] || null;
+    when = source ? span(source) : 'Diese Schicht gibt es nicht mehr.';
+  }
+  setText('detailWhen', when);
+  const tally = T.readTally(source || {});
+  setText('detailTotalLabel', a.title + ' insgesamt');
+  setText('detailTotal', String(tally[a.total]));
+  const rows = source ? T.detailRows(tally, store.categories(), d.area) : [];
+  const list = $('detailList');
+  const key = JSON.stringify([d, editable, rows, tally[a.total], tally.sepa]);
+  if (list.dataset.key !== key) {
+    list.dataset.key = key;
+    list.replaceChildren(...rows.map((row) => detailRow(row, d.area, editable, tally)));
+  }
+  let note = '';
+  if (editable) note = 'Jede Erfassung zählt automatisch in „' + a.today + '“' + (d.area === 'mitglieder' ? ' – SEPA-Lastschriften nicht.' : '.');
+  else if (d.start === null) note = 'Gezählt wird während eines Dienstes. Ab dem nächsten Dienstbeginn zählt alles wieder von 0.';
+  setText('detailNote', note);
+}
+
+function detailRow(row, area, editable, tally) {
+  const counter = row.kind === 'sepa' ? 'sepa' : area;
+  const label = el('div', { class: 'label' }, [
+    el('span', { text: row.label }),
+    row.kind === 'sepa' ? el('span', { class: 'small muted', text: 'zählt nicht zu den Mitgliedschaften' }) : null,
+    row.off && row.kind !== 'sepa' ? el('span', { class: 'small muted', text: 'in den Einstellungen nicht angehakt' }) : null,
+  ]);
+  const value = el('span', { class: 'value', text: String(row.value) });
+  const cls = row.kind === 'sepa' ? 'extra' : row.off ? 'off' : '';
+  if (!editable) return el('li', { class: cls }, [label, value]);
+  const minus = el('button', { class: 'round-button', type: 'button', text: '−', 'aria-label': row.label + ': eins weniger', onclick: () => onCount(counter, row.key, -1) });
+  const plus = el('button', { class: 'round-button', type: 'button', text: '+', 'aria-label': row.label + ': eins mehr', onclick: () => onCount(counter, row.key, 1) });
+  minus.disabled = row.value <= 0;
+  plus.disabled = (counter === 'sepa' ? tally.sepa : tally[T.AREAS[area].total]) >= T.COUNT_MAX;
+  return el('li', { class: cls }, [label, minus, value, plus]);
+}
+
+function onCount(area, key, delta) {
+  if (store.changeCount(area, key, delta, Date.now())) sync.request();
+  render();
+}
+
+// ------------------------------------------------------------------ Einstellungen
+
+function renderSettings() {
+  const c = store.categories();
+  buildChecks('settingsPannen', T.PANNEN_ARTEN, c.pannen, 'pannen');
+  buildChecks('settingsMitglieder', T.MITGLIEDER_ARTEN, c.mitglieder, 'mitglieder');
+  $('settingsSepa').checked = c.sepa;
+  setText('settingsSync', ui.user
+    ? 'Deine Auswahl wird in deinem Konto gesichert und gilt auch auf deinen anderen Geräten.'
+    : 'Nicht angemeldet: Die Auswahl gilt nur in diesem Browser.');
+}
+
+function buildChecks(id, arten, enabled, area) {
+  const box = $(id);
+  if (!box.dataset.built) {
+    box.dataset.built = '1';
+    box.replaceChildren(...arten.map((art) => {
+      const input = el('input', { type: 'checkbox', 'data-key': art.key });
+      input.addEventListener('change', () => onCategoryToggle(area, art.key, input.checked));
+      return el('label', { class: 'check' }, [input, el('span', { text: art.label })]);
+    }));
+  }
+  for (const input of box.querySelectorAll('input')) input.checked = enabled.includes(input.dataset.key);
+}
+
+function onCategoryToggle(area, key, on) {
+  const c = store.categories();
+  const keys = new Set(c[area]);
+  if (on) keys.add(key);
+  else keys.delete(key);
+  if (store.setCategories({ ...c, [area]: [...keys] }, Date.now())) sync.request();
+  render();
+}
+
+function onSepaToggle(on) {
+  if (store.setCategories({ ...store.categories(), sepa: on }, Date.now())) sync.request();
+  render();
+}
+
+// ------------------------------------------------------------------ Dienstbeginn korrigieren
+
+const START_KIND = { up: 'aufgerundet', down: 'abgerundet' };
+
+function startProblemText(problem) {
+  const last = store.lastFinished();
+  if (problem === 'zukunft') return 'Der Dienstbeginn darf höchstens 30 Minuten in der Zukunft liegen.';
+  if (problem === 'zu-frueh') return 'So weit zurück geht es nicht – nach 10:45 Stunden endet ein Dienst automatisch.';
+  if (problem === 'ueberschneidung' && last) return 'Dein letzter Dienst endete erst um ' + M.formatTime(last.end) + ' Uhr – der neue kann nicht davor beginnen.';
+  return 'Gerade läuft kein Dienst.';
+}
+
+/**
+ * Abfrage zum Dienstbeginn: drei Schnellauswahlen (genau, aufgerundet, abgerundet) und eine freie
+ * Uhrzeit. `initial` = direkt nach dem Tipp auf „Dienstbeginn“ (der Dienst läuft da schon).
+ */
+function openStartDialog(initial) {
+  const shift = store.state.shift;
+  if (!shift) return;
+  const dialog = $('startDialog');
+  const now = Date.now();
+  const last = store.lastFinished();
+  setText('startText', initial ? 'Du bist im Dienst. Ab wann zählt dein Dienst?' : 'Ab wann zählt dein Dienst?');
+  $('startChoices').replaceChildren(...M.startChoices(shift.start).map((choice) => {
+    const kind = choice.kind === 'exact' ? (initial ? 'genau jetzt' : 'wie bisher') : START_KIND[choice.kind];
+    const button = el('button', { class: 'button ' + (choice.kind === 'exact' ? 'outline' : 'tonal'), type: 'button', 'data-kind': choice.kind }, [
+      el('span', { text: M.formatTime(choice.time) + ' Uhr' }),
+      el('span', { class: 'kind', text: kind }),
+    ]);
+    const problem = choice.kind === 'exact' ? null : M.checkStart(choice.time, now, last ? last.end : null);
+    if (problem) {
+      button.disabled = true;
+      button.title = startProblemText(problem);
+    }
+    button.addEventListener('click', () => applyStart(choice.time));
+    return button;
+  }));
+  $('startTime').value = M.formatTime(shift.start);
+  show('startError', false);
+  dialog.onclose = () => { dialog.onclose = null; };
+  if (typeof dialog.showModal === 'function') {
+    if (!dialog.open) dialog.showModal();
+  } else {
+    // iPhones vor iOS 15.4 kennen <dialog> nicht: Dort zeigt die App das Fenster selbst.
+    show('dialogShade', true);
+    dialog.classList.add('plain');
+    dialog.setAttribute('open', '');
+  }
+}
+
+function closeStartDialog() {
+  const dialog = $('startDialog');
+  dialog.onclose = null;
+  if (typeof dialog.showModal === 'function') {
+    if (dialog.open) dialog.close();
+  } else {
+    dialog.removeAttribute('open');
+    dialog.classList.remove('plain');
+    show('dialogShade', false);
+  }
+}
+
+function applyStart(time) {
+  const before = store.state.shift ? store.state.shift.start : null;
+  const problem = store.correctStart(time, Date.now());
+  if (problem) {
+    setText('startError', startProblemText(problem));
+    show('startError', true);
+    return;
+  }
+  closeStartDialog();
+  if (before !== time) {
+    sync.request();
+    toast('Dienstbeginn: ' + M.formatTime(time) + ' Uhr');
+  }
+  render();
+}
+
+function applyStartTime() {
+  const clock = M.parseClock($('startTime').value);
+  if (!clock) {
+    setText('startError', 'Bitte eine Uhrzeit eingeben, zum Beispiel 06:30.');
+    show('startError', true);
+    return;
+  }
+  applyStart(M.resolveClock(clock.hours, clock.minutes, Date.now()));
 }
 
 function ownStatus(now) {
@@ -570,7 +823,10 @@ function onShiftButton() {
     hideToast();
     store.startShift(now);
     requestPersistence();
-    sync.request();
+    sync.request(); // Der Status „im Dienst“ gilt sofort – die Abfrage korrigiert nur die Uhrzeit.
+    render();
+    openStartDialog(true);
+    return;
   }
   render();
 }
@@ -981,6 +1237,29 @@ function bind() {
   $('shiftButton').addEventListener('click', onShiftButton);
   $('pannenMinus').addEventListener('click', () => onPannen(-1));
   $('pannenPlus').addEventListener('click', () => onPannen(1));
+  $('mitgliederMinus').addEventListener('click', () => onCount('mitglieder', null, -1));
+  $('mitgliederPlus').addEventListener('click', () => onCount('mitglieder', null, 1));
+  for (const area of ['pannen', 'mitglieder']) {
+    const card = $(area + 'Card');
+    const open = () => { if (card.classList.contains('tappable')) openDetail(area, null); };
+    card.addEventListener('click', open);
+    card.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        open();
+      }
+    });
+  }
+  $('settingsBarButton').addEventListener('click', () => navigate('settings'));
+  $('detailSettings').addEventListener('click', () => navigate('settings'));
+  $('settingsSepa').addEventListener('change', (event) => onSepaToggle(event.target.checked));
+  $('startEditButton').addEventListener('click', () => openStartDialog(false));
+  $('startClose').addEventListener('click', closeStartDialog);
+  $('startTimeApply').addEventListener('click', applyStartTime);
+  $('startForm').addEventListener('submit', (event) => {
+    event.preventDefault(); // Enter im Uhrzeit-Feld übernimmt die Uhrzeit
+    applyStartTime();
+  });
   $('visibleSwitch').addEventListener('change', (event) => {
     store.setVisible(event.target.checked);
     sync.request();
@@ -1102,7 +1381,7 @@ async function start() {
 
 if (DEV) {
   // Zugriff für die automatischen Tests des Test-Baus.
-  window.__dz = { store, sync, ui, auth, devSignIn, push, render, ask };
+  window.__dz = { store, sync, ui, auth, devSignIn, push, render, ask, openDetail, openStartDialog };
 }
 
 start().catch((error) => {

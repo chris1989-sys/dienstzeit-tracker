@@ -28,6 +28,11 @@ Spätere Versionen findet die App selbst („Update verfügbar“) und installie
 
 - **Dienstbeginn / Dienstende** mit einem Knopf; ein versehentliches Dienstende lässt sich
   einige Sekunden lang rückgängig machen.
+- **Dienstbeginn anpassen:** Nach dem Tipp auf „Dienstbeginn“ ist man sofort im Dienst (auch
+  für Freunde). Eine kurze Abfrage bietet „genau jetzt“, die nächste volle oder halbe Stunde
+  (aufgerundet) und die vorherige (abgerundet) an, dazu eine freie, minutengenaue Uhrzeit –
+  etwa wenn man sich zwei Stunden zu spät angemeldet hat. Die gewählte Zeit gilt für alles:
+  Prozent, Hinweise, automatisches Dienstende. Später geht es über „Dienstbeginn ändern“.
 - **Fortschritt** in Prozent von 8 Stunden (480 Minuten, Pause inklusive). Die Zahl läuft
   über 100 % weiter (Überstunden), der Balken wechselt dann die Farbe. Ein kleines gelbes
   Auto fährt auf dem Balken mit.
@@ -35,12 +40,21 @@ Spätere Versionen findet die App selbst („Update verfügbar“) und installie
   Arbeitszeit gehören 30 Minuten Pause dazu (deshalb sind 8 Stunden = 100 %), darüber 45 Minuten.
 - **Automatisches Dienstende** nach 10 Stunden Arbeitszeit – das ist 10:45 Stunden nach
   Dienstbeginn – auch im Hintergrund und bei gesperrtem Display.
-- **Pannen heute**: Zähler mit + und −, beginnt bei jedem Dienstbeginn bei 0 und wird mit
-  der Schicht gespeichert.
+- **Pannen heute** und **Mitgliedschaften heute**: Zähler mit + und −, beginnen bei jedem
+  Dienstbeginn bei 0 und werden mit der Schicht gespeichert.
+- **Unterkategorien (freiwillig):** In den Einstellungen lässt sich anhaken, was einzeln
+  gezählt werden soll – bei Pannen „Weiterfahrt möglich“, „Weiterfahrt beschränkt möglich“,
+  „Keine weiteren Aktionen“, „Selbst geschleppt“, „Fehlfahrt“, „Abschleppen über PHZ“,
+  „B&L Schutzbrief“ und „Batterien“, bei Mitgliedschaften „Kind“, „Basis/Plus/Premium“ jeweils
+  „Einzel“ und „Partner“ sowie „Upgrade auf Plus/Premium“. Jede Erfassung zählt in die Summe
+  mit. Die Startseite zeigt dann nur die Summe; ein Tipp öffnet die Aufschlüsselung mit einem
+  Zähler je Unterkategorie – ebenso in der Historie. Zusätzlich lassen sich SEPA-Lastschriften
+  zählen; sie gehören nicht zur Summe der Mitgliedschaften. Ohne Haken bleibt alles wie bisher.
 - **Hinweise** bei 50 % („Die Hälfte hast du geschafft, weiter so.“), nach 420 Minuten
   („Nur noch 1 Stunde, gleich ist Feierabend.“) und 8:45 Stunden nach Dienstbeginn
   („Achte auf deine 2. Pause vor der 9. Stunde.“).
-- **Historie** aller Schichten (Datum, Beginn, Ende, Dauer, Pannen), unbegrenzt gespeichert.
+- **Historie** aller Schichten (Datum, Beginn, Ende, Dauer, Pannen, Mitgliedschaften),
+  unbegrenzt gespeichert.
 - **Zuverlässig im Hintergrund**: Vordergrund-Dienst mit Dauerbenachrichtigung, System-Wecker
   als Sicherheitsnetz, Fortsetzen nach einem Neustart des Handys.
 - **Bedienung aus der Benachrichtigung**: Die Dauerbenachrichtigung zeigt den Balken mit dem

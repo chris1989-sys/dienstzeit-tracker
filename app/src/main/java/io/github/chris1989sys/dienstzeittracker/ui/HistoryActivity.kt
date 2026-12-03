@@ -15,6 +15,9 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import io.github.chris1989sys.dienstzeittracker.App
 import io.github.chris1989sys.dienstzeittracker.R
+import io.github.chris1989sys.dienstzeittracker.core.Area
+import io.github.chris1989sys.dienstzeittracker.core.CategoryPrefs
+import io.github.chris1989sys.dienstzeittracker.core.CategorySettings
 import io.github.chris1989sys.dienstzeittracker.backup.BackupMath
 import io.github.chris1989sys.dienstzeittracker.backup.BackupPrefs
 import io.github.chris1989sys.dienstzeittracker.backup.BackupSync
@@ -41,7 +44,7 @@ class HistoryActivity : AppCompatActivity() {
         applySystemBarPadding(binding.root)
         binding.toolbar.setNavigationOnClickListener { finish() }
 
-        val adapter = ShiftAdapter()
+        val adapter = ShiftAdapter { area, shift -> startActivity(CountsActivity.intent(this, area, shift.id)) }
         binding.list.layoutManager = LinearLayoutManager(this)
         binding.list.adapter = adapter
 
@@ -64,6 +67,9 @@ class HistoryActivity : AppCompatActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // Beim Öffnen nachholen, was noch auf die Sicherung wartet (nur wenn angemeldet).
                 BackupSync.request(applicationContext)
+                launch {
+                    CategoryPrefs.flow(this@HistoryActivity).collect { adapter.setSettings(it) }
+                }
                 launch {
                     shiftRepository.history.collect { shifts ->
                         adapter.submitList(shifts)
@@ -88,7 +94,19 @@ class HistoryActivity : AppCompatActivity() {
         const val NOT_SIGNED_IN = -1
     }
 
-    private class ShiftAdapter : ListAdapter<Shift, ShiftAdapter.Holder>(Diff) {
+    /** Schichten der Historie; mit Unterkategorien öffnet ein Tipp auf eine Summe die Aufschlüsselung. */
+    private class ShiftAdapter(
+        private val open: (Area, Shift) -> Unit,
+    ) : ListAdapter<Shift, ShiftAdapter.Holder>(Diff) {
+
+        private var settings = CategorySettings()
+
+        @android.annotation.SuppressLint("NotifyDataSetChanged")
+        fun setSettings(value: CategorySettings) {
+            if (value == settings) return
+            settings = value
+            notifyDataSetChanged()
+        }
 
         class Holder(val binding: ItemShiftBinding) : RecyclerView.ViewHolder(binding.root)
 
@@ -112,8 +130,38 @@ class HistoryActivity : AppCompatActivity() {
                 ShiftMath.formatDuration(duration),
                 ShiftMath.percent(duration),
             )
-            holder.binding.pannenText.text = context.getString(R.string.history_pannen, shift.pannen)
+            val tally = shift.tally()
+            bindCount(holder.binding.pannenText, Area.PANNEN, shift, context.getString(R.string.history_pannen, tally.pannen))
+            bindCount(
+                holder.binding.mitgliederText,
+                Area.MITGLIEDER,
+                shift,
+                if (tally.sepa > 0) {
+                    context.getString(R.string.history_mitglieder_sepa, tally.mitglieder, tally.sepa)
+                } else {
+                    context.getString(R.string.history_mitglieder, tally.mitglieder)
+                },
+            )
             holder.binding.autoText.isVisible = shift.autoEnded
+        }
+
+        private fun bindCount(view: android.widget.TextView, area: Area, shift: Shift, text: String) {
+            val detail = settings.detailMode(area)
+            view.text = if (detail) "$text ›" else text
+            if (detail) {
+                view.setOnClickListener { open(area, shift) }
+                view.contentDescription = view.context.getString(R.string.history_open, text)
+            } else {
+                view.setOnClickListener(null)
+                view.contentDescription = null
+            }
+            view.isClickable = detail
+            view.setTextColor(
+                com.google.android.material.color.MaterialColors.getColor(
+                    view,
+                    if (detail) androidx.appcompat.R.attr.colorPrimary else com.google.android.material.R.attr.colorOnSurface,
+                )
+            )
         }
 
         private object Diff : DiffUtil.ItemCallback<Shift>() {

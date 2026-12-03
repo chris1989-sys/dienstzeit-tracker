@@ -68,10 +68,45 @@ class ShiftRepository(context: Context, private val dao: ShiftDao) {
         true
     }
 
-    /** Pannen-Zähler der laufenden Schicht ändern (+1 / -1), nie unter 0. */
-    suspend fun changePannen(delta: Int) = mutex.withLock {
-        val shift = dao.getActive() ?: return@withLock
-        dao.addPannen(shift.id, delta)
+    /** Pannen-Zähler ohne Unterkategorie ändern (+1 / -1), nie unter 0. */
+    suspend fun changePannen(delta: Int) = changeCount(Area.PANNEN, null, delta)
+
+    /**
+     * Einen Zähler der laufenden Schicht um +1 / −1 ändern ([key] = Unterkategorie oder null).
+     * Die Regeln stehen in core/Tally; jede Unterkategorie zählt in ihre Gesamtzahl mit.
+     */
+    suspend fun changeCount(area: Area, key: String?, delta: Int): Boolean = atomic {
+        val shift = dao.getActive() ?: return@atomic false
+        val next = TallyMath.change(shift.tally(), area, key, delta) ?: return@atomic false
+        val stored = shift.withTally(next)
+        dao.setTally(shift.id, stored.pannen, stored.pannenDetail, stored.mitglieder, stored.mitgliederDetail, stored.sepa)
+        true
+    }
+
+    /**
+     * Legt den offiziellen Dienstbeginn der laufenden Schicht fest (Schnellauswahl oder freie
+     * Eingabe). Liefert null, wenn es geklappt hat, sonst den Grund. Prozent, Hinweise, Wecker,
+     * automatisches Dienstende und der Status für Freunde richten sich danach. Hinweise, die zum
+     * neuen Beginn noch nicht fällig sind, kommen später (wieder); was schon gezeigt wurde und
+     * weiterhin fällig ist, wird nicht wiederholt.
+     */
+    suspend fun correctStart(start: Long, now: Long = System.currentTimeMillis()): ShiftMath.StartProblem? = atomic {
+        val shift = dao.getActive() ?: return@atomic ShiftMath.StartProblem.KEIN_DIENST
+        val problem = ShiftMath.checkStart(start, now, dao.getLastFinished()?.endMillis)
+        if (problem != null) return@atomic problem
+        if (start == shift.startMillis) return@atomic null
+        val elapsed = ShiftMath.elapsedMs(start, now)
+        dao.setStart(
+            shift.id,
+            start,
+            half = shift.notifiedHalf && elapsed >= ShiftMath.HALF_MS,
+            lastHour = shift.notifiedLastHour && elapsed >= ShiftMath.LAST_HOUR_MS,
+            secondBreak = shift.notifiedSecondBreak && elapsed >= ShiftMath.SECOND_BREAK_MS,
+        )
+        Alarms.schedule(app, start)
+        ShiftService.start(app)
+        PresenceSync.request(app) // Freunde im Dienst: Status mit dem neuen Beginn
+        null
     }
 
     /**

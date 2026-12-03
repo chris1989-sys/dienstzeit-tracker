@@ -255,4 +255,95 @@
     <string name="friends_notif_title">%1$s ist im Dienst</string>
     <string name="friends_notif_title_unknown">Ein Freund ist im Dienst</string>
     <string name="friends_notif_text">Dienstbeginn %1$s Uhr</string>
+
+    <!-- Version 1.7: Dienstbeginn korrigieren -->
+    <string name="status_upcoming">Dienst beginnt um %1$s Uhr</string>
+    <string name="time_upcoming">Dienstbeginn in %1$s Std.</string>
+    <string name="start_edit">Dienstbeginn ändern</string>
+    <string name="start_dialog_title">Dienstbeginn</string>
+    <string name="start_dialog_text_initial">Du bist im Dienst. Ab wann zählt dein Dienst?</string>
+    <string name="start_dialog_text">Ab wann zählt dein Dienst?</string>
+    <string name="start_choice_exact_initial">genau jetzt</string>
+    <string name="start_choice_exact">wie bisher</string>
+    <string name="start_choice_up">aufgerundet</string>
+    <string name="start_choice_down">abgerundet</string>
+    <string name="start_choice_time">%1$s Uhr</string>
+    <string name="start_other">Andere Uhrzeit …</string>
+    <string name="start_keep">Passt so</string>
+    <string name="start_picker_title">Dienstbeginn</string>
+    <string name="start_done">Dienstbeginn: %1$s Uhr</string>
+    <string name="start_problem_future">Der Dienstbeginn darf höchstens 30 Minuten in der Zukunft liegen.</string>
+    <string name="start_problem_past">So weit zurück geht es nicht – nach 10:45 Stunden endet ein Dienst automatisch.</string>
+    <string name="start_problem_overlap">Dein letzter Dienst endete erst um %1$s Uhr – der neue kann nicht davor beginnen.</string>
+    <string name="start_problem_none">Gerade läuft kein Dienst.</string>
+
+    <!-- Version 1.7: Mitgliedschaften, Unterkategorien, Aufschlüsselung -->
+    <string name="mitglieder_title">Mitgliedschaften heute</string>
+    <string name="mitglieder_minus">Eine Mitgliedschaft weniger</string>
+    <string name="mitglieder_plus">Eine Mitgliedschaft mehr</string>
+    <string name="counter_hint_detail_running">Antippen, um nach Unterkategorien zu zählen.</string>
+    <string name="counter_hint_detail_idle">Antippen für die Aufschlüsselung.</string>
+    <string name="counter_open">%1$s: %2$d – Aufschlüsselung öffnen</string>
+    <string name="area_pannen">Pannen</string>
+    <string name="area_mitglieder">Mitgliedschaften</string>
+    <string name="counts_total">%1$s insgesamt</string>
+    <string name="counts_running">Laufender Dienst seit %1$s Uhr</string>
+    <string name="counts_last">Letzter Dienst: %1$s</string>
+    <string name="counts_none">Noch keine Schicht gespeichert.</string>
+    <string name="counts_gone">Diese Schicht gibt es nicht mehr.</string>
+    <string name="counts_span">%1$s, %2$s – %3$s Uhr</string>
+    <string name="counts_note_pannen">Jede Erfassung zählt automatisch in „Pannen heute“.</string>
+    <string name="counts_note_mitglieder">Jede Erfassung zählt automatisch in „Mitgliedschaften heute“ – SEPA-Lastschriften nicht.</string>
+    <string name="counts_note_idle">Gezählt wird während eines Dienstes. Ab dem nächsten Dienstbeginn zählt alles wieder von 0.</string>
+    <string name="counts_settings">Unterkategorien wählen</string>
+    <string name="counts_ohne">Ohne Unterkategorie</string>
+    <string name="counts_sepa">SEPA-Lastschrift</string>
+    <string name="counts_sepa_note">zählt nicht zu den Mitgliedschaften</string>
+    <string name="counts_off_note">in den Einstellungen nicht angehakt</string>
+    <string name="counts_minus">%1$s: eins weniger</string>
+    <string name="counts_plus">%1$s: eins mehr</string>
+    <string name="history_mitglieder">Mitgliedschaften: %1$d</string>
+    <string name="history_mitglieder_sepa">Mitgliedschaften: %1$d · SEPA: %2$d</string>
+    <string name="history_open">%1$s – Aufschlüsselung öffnen</string>
+    <string name="notif_action_panne_detail">Panne erfassen</string>
+
+    <string name="action_settings">Einstellungen</string>
+    <string name="settings_title">Einstellungen</string>
+    <string name="settings_pannen_title">Pannen – Unterkategorien</string>
+    <string name="settings_pannen_text">Hake an, was du einzeln zählen möchtest. Jede Erfassung zählt automatisch in „Pannen heute“ mit. Ohne Haken zählst du wie bisher nur die Gesamtzahl.</string>
+    <string name="settings_mitglieder_title">Mitgliedschaften – Unterkategorien</string>
+    <string name="settings_mitglieder_text">Jede Erfassung – auch die Upgrades – zählt automatisch in „Mitgliedschaften heute“ mit. Ohne Haken zählst du nur die Gesamtzahl.</string>
+    <string name="settings_extra_title">Zusätzlich</string>
+    <string name="settings_sepa">SEPA-Lastschrift</string>
+    <string name="settings_sepa_note">Eigener Zähler – zählt nicht zu den Mitgliedschaften.</string>
+    <string name="settings_explain">Sobald du in einem Bereich etwas anhakst, zeigt die Startseite dort nur noch die Summe. Ein Tipp darauf öffnet die Aufschlüsselung mit einem Zähler je Unterkategorie – auch in der Historie.</string>
+    <string name="settings_sync_on">Deine Auswahl wird in deinem Konto gesichert und gilt auch auf deinen anderen Geräten.</string>
+    <string name="settings_sync_off">Nicht angemeldet: Die Auswahl gilt nur auf diesem Handy.</string>
+
+    <string name="cat_weiterfahrt">Weiterfahrt möglich</string>
+    <string name="cat_weiterfahrtBeschraenkt">Weiterfahrt beschränkt möglich</string>
+    <string name="cat_keineAktion">Keine weiteren Aktionen</string>
+    <string name="cat_selbstGeschleppt">Selbst geschleppt</string>
+    <string name="cat_fehlfahrt">Fehlfahrt</string>
+    <string name="cat_abschleppenPhz">Abschleppen über PHZ</string>
+    <string name="cat_blSchutzbrief">B&amp;L Schutzbrief</string>
+    <string name="cat_batterien">Batterien</string>
+    <string name="cat_kind">Kind</string>
+    <string name="cat_basisEinzel">Basis Einzel</string>
+    <string name="cat_basisPartner">Basis Partner</string>
+    <string name="cat_plusEinzel">Plus Einzel</string>
+    <string name="cat_plusPartner">Plus Partner</string>
+    <string name="cat_premiumEinzel">Premium Einzel</string>
+    <string name="cat_premiumPartner">Premium Partner</string>
+    <string name="cat_upgradePlus">Upgrade auf Plus</string>
+    <string name="cat_upgradePremium">Upgrade auf Premium</string>
+
+    <string name="help_start_title">Dienstbeginn anpassen</string>
+    <string name="help_start_text">Nach dem Tipp auf „Dienstbeginn“ bist du sofort im Dienst – auch für deine Freunde. Gleichzeitig fragt die App, ab wann dein Dienst zählt: genau jetzt, aufgerundet auf die nächste volle oder halbe Stunde oder abgerundet auf die vorherige.
+
+Für größere Abweichungen – etwa wenn du dich zwei Stunden zu spät angemeldet hast – gibst du die Uhrzeit frei ein. Diese Zeit gilt dann für alles: Prozentanzeige, Hinweise und das automatische Dienstende. Später änderst du sie über „Dienstbeginn ändern“ unter der Uhrzeit.</string>
+    <string name="help_categories_title">Pannen, Mitgliedschaften, Unterkategorien</string>
+    <string name="help_categories_text">Unter Einstellungen (Zahnrad oben) hakst du an, welche Unterkategorien du zählen möchtest – zum Beispiel „Fehlfahrt“ oder „Plus Partner“. Dann zeigt die Startseite nur noch die Summe; ein Tipp darauf öffnet die Aufschlüsselung mit einem Zähler je Unterkategorie. Jede Erfassung zählt automatisch in die Summe mit.
+
+SEPA-Lastschriften zählst du zusätzlich, sie gehören nicht zu den Mitgliedschaften. Ohne Haken bleibt alles wie bisher.</string>
 </resources>

@@ -91,7 +91,9 @@ class FriendsMathTest {
     @Test
     fun uhrenAbweichungWirdToleriertAberNichtBeliebig() {
         assertTrue(FriendsMath.isOnDuty(now + min(10), now))
-        assertFalse(FriendsMath.isOnDuty(now + min(16), now))
+        // aufgerundeter Dienstbeginn (bis 30 Minuten) plus 15 Minuten Uhren-Toleranz
+        assertTrue(FriendsMath.isOnDuty(now + min(44), now))
+        assertFalse(FriendsMath.isOnDuty(now + min(46), now))
     }
 
     @Test

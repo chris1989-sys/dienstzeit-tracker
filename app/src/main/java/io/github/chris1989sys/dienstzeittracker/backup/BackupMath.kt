@@ -1,9 +1,17 @@
 package io.github.chris1989sys.dienstzeittracker.backup
 
 import io.github.chris1989sys.dienstzeittracker.core.ShiftMath
+import io.github.chris1989sys.dienstzeittracker.core.Tally
+import io.github.chris1989sys.dienstzeittracker.core.TallyMath
 
-/** Eine gesicherte Schicht, wie sie im Konto steht. */
-data class RemoteShift(val start: Long, val end: Long, val pannen: Int, val auto: Boolean)
+/** Eine gesicherte Schicht, wie sie im Konto steht ([tally]: alle Zähler, siehe core/Tally). */
+data class RemoteShift(
+    val start: Long,
+    val end: Long,
+    val pannen: Int,
+    val auto: Boolean,
+    val tally: Tally = Tally(pannen = pannen),
+)
 
 /** Was der Abgleich von einer Schicht auf dem Handy wissen muss ([end] leer = läuft noch). */
 data class LocalShift(
@@ -13,6 +21,7 @@ data class LocalShift(
     val pannen: Int,
     val auto: Boolean,
     val backupUid: String?,
+    val tally: Tally = Tally(pannen = pannen),
 )
 
 /** Ergebnis des Vergleichs „Handy gegen Konto“. */
@@ -49,12 +58,16 @@ object BackupMath {
     /** Zählerstand, wie er ins Konto geschrieben wird. */
     fun pannenForBackup(pannen: Int): Int = pannen.coerceIn(0, PANNEN_MAX)
 
-    /** Ist das ein Eintrag, wie ihn auch der Server annimmt? (Gleiche Grenzen wie die Regeln.) */
+    /**
+     * Ist das ein Eintrag, wie ihn auch der Server annimmt? (Gleiche Grenzen wie die Regeln.) Ein
+     * aufgerundeter Dienstbeginn kann bis zu 30 Minuten nach dem Tipp liegen – und eine sofort
+     * wieder beendete Schicht damit auch ihr Ende.
+     */
     fun isValid(start: Long, end: Long, pannen: Int, now: Long): Boolean =
         start in 1_000_000_000_000L..9_999_999_999_999L &&
             end >= start &&
             end - start <= ShiftMath.AUTO_END_MS &&
-            end <= now + CLOCK_SKEW_MS &&
+            end <= now + ShiftMath.START_FUTURE_MS + CLOCK_SKEW_MS &&
             pannen in 0..PANNEN_MAX
 
     /**
@@ -78,7 +91,8 @@ object BackupMath {
                 mine == null -> insert += entry
                 mine.end == null -> Unit
                 mine.backupUid != uid -> Unit
-                mine.end != entry.end || mine.pannen != entry.pannen || mine.auto != entry.auto -> update += mine.id to entry
+                mine.end != entry.end || mine.pannen != entry.pannen || mine.auto != entry.auto ||
+                    TallyMath.normalize(mine.tally) != TallyMath.normalize(entry.tally) -> update += mine.id to entry
             }
         }
         val reupload = local
