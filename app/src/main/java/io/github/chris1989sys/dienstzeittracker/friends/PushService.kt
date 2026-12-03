@@ -136,7 +136,7 @@ object FriendNotifications {
             .setCategory(NotificationCompat.CATEGORY_SOCIAL)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
-            // Spätestens nach 10 Stunden ist der Dienst vorbei – dann verschwindet auch die Meldung.
+            // Spätestens 10:45 Stunden nach Beginn ist der Dienst vorbei – dann verschwindet auch die Meldung.
             .setTimeoutAfter((since + ShiftMath.AUTO_END_MS - now).coerceAtLeast(ShiftMath.MINUTE_MS))
             .setContentIntent(open)
             .build()

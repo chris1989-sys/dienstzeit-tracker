@@ -106,12 +106,46 @@ class ShiftMathTest {
     }
 
     @Test
-    fun automatischesEndeNachZehnStunden() {
-        assertFalse(ShiftMath.evaluate(min(600) - 1, notifiedHalf = true, notifiedLastHour = true).autoEnd)
-        assertTrue(ShiftMath.evaluate(min(600), notifiedHalf = true, notifiedLastHour = true).autoEnd)
+    fun zweitePauseBei525MinutenGenauEinmal() {
+        val before = ShiftMath.evaluate(min(524), notifiedHalf = true, notifiedLastHour = true, notifiedSecondBreak = false)
+        assertFalse(before.markSecondBreak)
+        assertFalse(before.sendSecondBreak)
+
+        val at = ShiftMath.evaluate(min(525), notifiedHalf = true, notifiedLastHour = true, notifiedSecondBreak = false)
+        assertTrue(at.markSecondBreak)
+        assertTrue(at.sendSecondBreak)
+        assertFalse(at.sendHalf)
+        assertFalse(at.sendLastHour)
+        assertFalse(at.autoEnd)
+
+        val again = ShiftMath.evaluate(min(530), notifiedHalf = true, notifiedLastHour = true, notifiedSecondBreak = true)
+        assertFalse(again.markSecondBreak)
+        assertFalse(again.sendSecondBreak)
+    }
+
+    @Test
+    fun zweitePauseKommtNichtMehrWennNeunStundenArbeitszeitVorbeiSind() {
+        // 9 Stunden Arbeitszeit + 30 Minuten Pause = 9:30 Stunden nach Dienstbeginn.
+        val stillUseful = ShiftMath.evaluate(min(569), notifiedHalf = true, notifiedLastHour = true, notifiedSecondBreak = false)
+        assertTrue(stillUseful.sendSecondBreak)
+
+        val tooLate = ShiftMath.evaluate(min(570), notifiedHalf = true, notifiedLastHour = true, notifiedSecondBreak = false)
+        assertTrue(tooLate.markSecondBreak)
+        assertFalse(tooLate.sendSecondBreak)
+    }
+
+    @Test
+    fun automatischesEndeNachZehnStundenArbeitszeitPlusPause() {
+        // 10 Stunden Arbeitszeit + 45 Minuten Pause = 10:45 Stunden (645 Minuten) nach Dienstbeginn.
+        assertEquals(645L, ShiftMath.AUTO_END_MIN)
+        val tenHours = ShiftMath.evaluate(min(600), notifiedHalf = true, notifiedLastHour = true, notifiedSecondBreak = true)
+        assertFalse(tenHours.autoEnd)
+        assertFalse(ShiftMath.evaluate(min(645) - 1, notifiedHalf = true, notifiedLastHour = true, notifiedSecondBreak = true).autoEnd)
+        assertTrue(ShiftMath.evaluate(min(645), notifiedHalf = true, notifiedLastHour = true, notifiedSecondBreak = true).autoEnd)
         val muchLater = ShiftMath.evaluate(min(2000), notifiedHalf = false, notifiedLastHour = false)
         assertTrue(muchLater.autoEnd)
         assertFalse(muchLater.sendHalf)
         assertFalse(muchLater.sendLastHour)
+        assertFalse(muchLater.sendSecondBreak)
     }
 }

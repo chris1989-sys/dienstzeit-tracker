@@ -26,7 +26,7 @@ class BootReceiver : BroadcastReceiver() {
     }
 }
 
-/** Wird von den System-Weckern bei 50 %, 420 Minuten und 10 Stunden ausgelöst. */
+/** Wird von den System-Weckern ausgelöst (50 %, 420 Minuten, zweite Pause, automatisches Dienstende). */
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == ACTION_TICK) resumeShift(context)

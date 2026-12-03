@@ -66,30 +66,37 @@ class ShiftRepository(context: Context, private val dao: ShiftDao) {
     }
 
     /**
-     * Prüft die laufende Schicht: zeigt fällige Hinweise (50 %, noch 1 Stunde) und beendet
-     * sie nach 10 Stunden automatisch. Darf beliebig oft aufgerufen werden.
+     * Prüft die laufende Schicht: zeigt fällige Hinweise (50 %, noch 1 Stunde, zweite Pause) und
+     * beendet sie 10:45 Stunden nach Beginn automatisch (10 Stunden Arbeitszeit + 45 Minuten
+     * Pause). Darf beliebig oft aufgerufen werden.
      * Liefert die weiterhin laufende Schicht oder null.
      */
     suspend fun tick(now: Long = System.currentTimeMillis()): Shift? = mutex.withLock {
         val shift = dao.getActive() ?: return@withLock null
         val elapsed = ShiftMath.elapsedMs(shift.startMillis, now)
-        val result = ShiftMath.evaluate(elapsed, shift.notifiedHalf, shift.notifiedLastHour)
+        val result = ShiftMath.evaluate(elapsed, shift.notifiedHalf, shift.notifiedLastHour, shift.notifiedSecondBreak)
 
         if (result.autoEnd) {
             finish(shift, shift.startMillis + ShiftMath.AUTO_END_MS, auto = true)
             Notifications.showAutoEnded(app)
             return@withLock null
         }
-        if (!result.markHalf && !result.markLastHour) return@withLock shift
+        if (!result.markHalf && !result.markLastHour && !result.markSecondBreak) return@withLock shift
 
-        dao.markNotified(shift.id, half = result.markHalf, lastHour = result.markLastHour)
+        dao.markNotified(
+            shift.id,
+            half = result.markHalf,
+            lastHour = result.markLastHour,
+            secondBreak = result.markSecondBreak,
+        )
         if (result.sendHalf) Notifications.showHalf(app)
         if (result.sendLastHour) Notifications.showLastHour(app)
+        if (result.sendSecondBreak) Notifications.showSecondBreak(app)
         dao.getById(shift.id)
     }
 
     private suspend fun finish(shift: Shift, now: Long, auto: Boolean): Shift? {
-        // Nie vor dem Beginn und nie später als 10 Stunden danach.
+        // Nie vor dem Beginn und nie später als das automatische Dienstende (10:45 Stunden danach).
         val end = now.coerceIn(shift.startMillis, shift.startMillis + ShiftMath.AUTO_END_MS)
         dao.finish(shift.id, end, auto)
         Alarms.cancel(app)

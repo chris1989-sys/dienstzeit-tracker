@@ -40,6 +40,14 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+            <!-- Nur bei Freunden im Dienst: voraussichtliches Ende und Restzeit -->
+            <TextView
+                android:id="@+id/outlookText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textAppearance="?attr/textAppearanceBodyMedium"
+                android:visibility="gone" />
         </LinearLayout>
 
         <com.google.android.material.button.MaterialButton

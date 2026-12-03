@@ -40,8 +40,9 @@ class BackupMathTest {
         val now = t0 + 20 * hour
         assertTrue(BackupMath.isValid(t0, t0 + 8 * hour, 3, now))
         assertTrue("genau 10 Stunden", BackupMath.isValid(t0, t0 + 10 * hour, 0, now))
+        assertTrue("genau 10:45 Stunden", BackupMath.isValid(t0, t0 + 10 * hour + 45 * 60 * 1000L, 0, now))
         assertTrue("Beginn gleich Ende", BackupMath.isValid(t0, t0, 0, now))
-        assertFalse("laenger als 10 Stunden", BackupMath.isValid(t0, t0 + 10 * hour + 1, 0, now))
+        assertFalse("laenger als 10:45 Stunden", BackupMath.isValid(t0, t0 + 10 * hour + 45 * 60 * 1000L + 1, 0, now))
         assertFalse("Ende vor Beginn", BackupMath.isValid(t0, t0 - 1, 0, now))
         assertFalse("Ende weit in der Zukunft", BackupMath.isValid(t0, t0 + 8 * hour, 0, t0))
         assertTrue("Uhr geht ein paar Minuten vor", BackupMath.isValid(t0, t0 + 8 * hour, 0, t0 + 8 * hour - 10 * 60 * 1000L))

@@ -62,27 +62,64 @@ test('Rückgängig nimmt das Dienstende zurück und merkt die Löschung der Sich
 test('Hinweise kommen je Dienst genau einmal; veraltete werden nur abgehakt', () => {
   const store = fresh();
   store.startShift(T0);
-  assert.deepEqual(store.tick(T0 + 239 * MIN), { autoEnded: null, half: false, lastHour: false });
+  assert.deepEqual(store.tick(T0 + 239 * MIN), { autoEnded: null, half: false, lastHour: false, secondBreak: false });
   assert.equal(store.tick(T0 + 240 * MIN).half, true);
   assert.equal(store.tick(T0 + 241 * MIN).half, false, 'nicht zweimal');
   assert.equal(store.tick(T0 + 420 * MIN).lastHour, true);
   assert.equal(store.tick(T0 + 421 * MIN).lastHour, false);
+  // Zweite Pause: 8:45 Stunden nach Dienstbeginn, genau einmal – auch über ein Schließen der Seite hinweg.
+  assert.equal(store.tick(T0 + 524 * MIN).secondBreak, false);
+  assert.deepEqual(store.tick(T0 + 525 * MIN), { autoEnded: null, half: false, lastHour: false, secondBreak: true });
+  assert.equal(store.tick(T0 + 526 * MIN).secondBreak, false, 'nicht zweimal');
+  const reopened = new Store(store.storage);
+  assert.equal(reopened.tick(T0 + 530 * MIN).secondBreak, false, 'auch nicht nach dem erneuten Öffnen');
+  assert.equal(reopened.state.shift.start, T0, 'der Dienst läuft nach 10 Stunden noch');
+  assert.equal(reopened.tick(T0 + 601 * MIN).autoEnded, null);
 
   const late = fresh();
   late.startShift(T0);
   // Seite war lange zu: Halbzeit ist längst vorbei, die letzte Stunde hat gerade begonnen.
-  assert.deepEqual(late.tick(T0 + 430 * MIN), { autoEnded: null, half: false, lastHour: true });
+  assert.deepEqual(late.tick(T0 + 430 * MIN), { autoEnded: null, half: false, lastHour: true, secondBreak: false });
   const later = fresh();
   later.startShift(T0);
-  assert.deepEqual(later.tick(T0 + 500 * MIN), { autoEnded: null, half: false, lastHour: false });
+  assert.deepEqual(later.tick(T0 + 500 * MIN), { autoEnded: null, half: false, lastHour: false, secondBreak: false });
+  // Seite erst 9:20 Stunden nach Dienstbeginn geöffnet: Die Erinnerung an die Pause kommt noch ...
+  const breakLate = fresh();
+  breakLate.startShift(T0);
+  assert.deepEqual(breakLate.tick(T0 + 560 * MIN), { autoEnded: null, half: false, lastHour: false, secondBreak: true });
+  // ... ab 9:30 Stunden nicht mehr (9 Stunden Arbeitszeit sind dann schon vorbei).
+  const breakTooLate = fresh();
+  breakTooLate.startShift(T0);
+  assert.deepEqual(breakTooLate.tick(T0 + 571 * MIN), { autoEnded: null, half: false, lastHour: false, secondBreak: false });
+  assert.equal(breakTooLate.state.hints.secondBreak, true);
 });
 
-test('Nach 10 Stunden wird der Dienst automatisch beendet – mit Ende genau bei 10 Stunden', () => {
+test('Rückgängig: schon fällige Hinweise kommen nicht noch einmal, spätere weiterhin', () => {
+  const store = fresh();
+  store.startShift(T0);
+  assert.equal(store.tick(T0 + 240 * MIN).half, true);
+  store.endShift(T0 + 5 * HOUR);
+  assert.equal(store.undoEnd(T0, T0 + 5 * HOUR + 2000), true);
+  assert.deepEqual(store.state.hints, { start: T0, half: true, lastHour: false, secondBreak: false });
+  assert.deepEqual(store.tick(T0 + 5 * HOUR + 3000), { autoEnded: null, half: false, lastHour: false, secondBreak: false });
+  assert.equal(store.tick(T0 + 420 * MIN).lastHour, true);
+  assert.equal(store.tick(T0 + 525 * MIN).secondBreak, true);
+
+  // Versehentlich früh beendet und zurückgenommen: Halbzeit kommt später ganz normal.
+  const early = fresh();
+  early.startShift(T0);
+  early.endShift(T0 + 3 * HOUR);
+  early.undoEnd(T0, T0 + 3 * HOUR + 1000);
+  assert.equal(early.tick(T0 + 240 * MIN).half, true);
+});
+
+test('Automatisches Dienstende: 10:45 Stunden nach Beginn – mit Ende genau dann', () => {
   const store = fresh();
   store.startShift(T0);
   store.changePannen(1, T0 + HOUR);
+  assert.equal(store.tick(T0 + 10 * HOUR + 44 * MIN).autoEnded, null, 'vorher läuft der Dienst weiter');
   const result = store.tick(T0 + 13 * HOUR); // Seite erst Stunden später wieder geöffnet
-  assert.deepEqual(result.autoEnded, { start: T0, end: T0 + 10 * HOUR, pannen: 1, dirty: true, auto: true });
+  assert.deepEqual(result.autoEnded, { start: T0, end: T0 + 645 * MIN, pannen: 1, dirty: true, auto: true });
   assert.equal(store.state.shift, null);
   assert.equal(store.undoEnd(T0, T0 + 13 * HOUR), false, 'ein automatisches Ende lässt sich nicht zurücknehmen');
 });

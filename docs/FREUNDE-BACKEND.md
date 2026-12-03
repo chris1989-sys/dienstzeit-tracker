@@ -162,14 +162,15 @@ sechsstelliger Freundescode (erste Ziffer nie 0).
 /history/<uid>/<start>            Sicherung einer abgeschlossenen Schicht – nur der Nutzer selbst;
                                   <start> = Dienstbeginn als 13 Ziffern
     start       Dienstbeginn
-    end         Dienstende (höchstens 10 Stunden nach dem Beginn)
+    end         Dienstende (höchstens 10:45 Stunden nach dem Beginn)
     pannen      Pannen-Zähler, 0–999
-    auto        true, wenn nach 10 Stunden automatisch beendet (fehlt sonst)
+    auto        true, wenn automatisch beendet – 10:45 Stunden nach dem Beginn (fehlt sonst)
 
 /pushState/<uid>         = Zeit   Merkliste des Push-Dienstes („für diesen Dienstbeginn schon
                                   gemeldet“). Für Clients gesperrt.
-/shiftPush/<uid>                  Merkliste des Push-Dienstes („für diesen Dienst schon an 50 %
-                                  bzw. die letzte Stunde erinnert“). Für Clients gesperrt.
+/shiftPush/<uid>                  Merkliste des Push-Dienstes („für diesen Dienst schon an 50 %,
+                                  die letzte Stunde bzw. die zweite Pause erinnert“):
+                                  start, half, lastHour, secondBreak. Für Clients gesperrt.
 ```
 
 Datum und Dauer einer Schicht stehen nicht eigens in der Sicherung – sie ergeben sich aus
@@ -185,12 +186,12 @@ Beginn und Ende. Die Android-App führt den laufenden Dienst nur auf dem Handy u
 | `/users/<uid>` | nur der Nutzer | nur der Nutzer. `code` nur einmal und nur passend zu `/codes`. Feste Liste erlaubter Felder. |
 | `/codes/<code>` | niemand | Anlegen: nur für sich selbst, nur wenn man noch keinen Code hat, zusammen mit `/users/<uid>/code`. Löschen: nur der Inhaber, zusammen mit seinem `code` und nur bei leerem Anfragen-Eingang. |
 | `/profiles/<uid>` | der Nutzer und bestätigte Freunde | nur der Nutzer |
-| `/status/<uid>` | der Nutzer und bestätigte Freunde | nur der Nutzer. `since` höchstens 15 Minuten in der Zukunft und höchstens 10 Stunden 15 Minuten alt. |
+| `/status/<uid>` | der Nutzer und bestätigte Freunde | nur der Nutzer. `since` höchstens 15 Minuten in der Zukunft und höchstens 11 Stunden alt (10:45 Stunden Dienst plus 15 Minuten Abweichung der Uhr). |
 | `/requests/<code>` | der Inhaber des Codes (ganzer Eingang) | der Inhaber darf den ganzen Eingang leeren |
 | `/requests/<code>/<von>` | der Absender (nur seine eigene Anfrage) | Anlegen: nur der Absender unter seiner `uid`, nur wenn es den Code gibt, er nicht der eigene ist und man mit dem Inhaber noch nicht befreundet ist; `name` und `code` müssen den eigenen Daten entsprechen. Löschen: Absender oder Inhaber. |
 | `/friends/<uid>` | nur der Nutzer | Anlegen: nur wer eine an den **eigenen** Code gerichtete Anfrage des anderen annimmt – und nur beide Richtungen in einem Schritt. Löschen: jede der beiden Seiten, nur beide Richtungen in einem Schritt. |
-| `/shift/<uid>` | nur der Nutzer | nur der Nutzer. `start` höchstens 15 Minuten in der Zukunft und höchstens 10 Stunden 15 Minuten alt; `updatedAt` nicht vor `start`. Feste Liste erlaubter Felder. |
-| `/history/<uid>` | nur der Nutzer | nur der Nutzer. Schlüssel aus 13 Ziffern; `end` nicht vor `start`, höchstens 10 Stunden danach und höchstens 15 Minuten in der Zukunft; `pannen` ganze Zahl von 0 bis 999. Feste Liste erlaubter Felder. |
+| `/shift/<uid>` | nur der Nutzer | nur der Nutzer. `start` höchstens 15 Minuten in der Zukunft und höchstens 11 Stunden alt; `updatedAt` nicht vor `start`. Feste Liste erlaubter Felder. |
+| `/history/<uid>` | nur der Nutzer | nur der Nutzer. Schlüssel aus 13 Ziffern; `end` nicht vor `start`, höchstens 10:45 Stunden danach und höchstens 15 Minuten in der Zukunft; `pannen` ganze Zahl von 0 bis 999. Feste Liste erlaubter Felder. |
 | `/pushState`, `/shiftPush` | niemand | niemand (nur der Push-Dienst mit Verwaltungszugriff) |
 
 „Bestätigter Freund von X“ heißt in den Regeln immer: `/friends/X/<ich>` **und**
@@ -249,7 +250,8 @@ im Dienst und sichtbar:   status/<uid> = { state: "onDuty", since: <Dienstbeginn
 sonst:                    status/<uid> = null
 ```
 
-Entfernt wird der Status bei Dienstende, beim automatischen Dienstende nach 10 Stunden, beim
+Entfernt wird der Status bei Dienstende, beim automatischen Dienstende (10:45 Stunden nach
+Dienstbeginn), beim
 Ausschalten von „Für Freunde sichtbar“, beim Abmelden und beim Löschen des Kontos. Ein Gerät
 entfernt nur einen Status, den es selbst gesetzt hat. Ist das Handy im Funkloch, wird der
 Abgleich nachgeholt, sobald wieder Netz da ist.
@@ -313,9 +315,29 @@ friends/<uid>/<freund>, friends/<freund>/<uid>      = null   (für jeden Freund)
    `/profiles/<freund>/name` und `/status/<freund>`.
 4. `/history/<uid>` – die eigene Sicherung; in der Web-App außerdem `/shift/<uid>`.
 
-Ein Status gilt nur, wenn `state == "onDuty"` und `since + 10 Stunden > jetzt`. Ältere Einträge
-(Handy war beim Dienstende aus) behandelt jeder Client als „nicht im Dienst“; der Push-Dienst
-räumt sie nach 10 Stunden 15 Minuten weg.
+Ein Status gilt nur, wenn `state == "onDuty"` und `since + 10:45 Stunden > jetzt`. Ältere
+Einträge (Handy war beim Dienstende aus) behandelt jeder Client als „nicht im Dienst“; der
+Push-Dienst räumt sie nach 11 Stunden weg.
+
+Reine Anzeige, ohne eigene Daten: Zu einem Freund im Dienst zeigen die Clients das
+voraussichtliche Dienstende `since + 8 Stunden` und die Restzeit bis dahin, danach die
+Überstunden. Die rote Zahl am Freunde-Symbol ist die Anzahl der Einträge unter
+`/requests/<meinCode>`.
+
+### Zeiten
+
+Alle Schwellen zählen ab Dienstbeginn, Pausen eingeschlossen:
+
+| Minuten seit Dienstbeginn | Bedeutung |
+| --- | --- |
+| 240 | Halbzeit (50 %) |
+| 420 | „Nur noch 1 Stunde“ |
+| 480 | 100 % – 7:30 Stunden Arbeitszeit plus 30 Minuten Pause |
+| 525 | Erinnerung an die zweite Pause: Ab 9 Stunden Arbeitszeit sind es 45 statt 30 Minuten |
+| 645 | automatisches Dienstende – 10 Stunden Arbeitszeit plus 45 Minuten Pause |
+
+Android-App, Web-App, Regeln und Push-Dienst müssen dieselben Werte benutzen
+(`ShiftMath.kt`, `web/src/shiftmath.js`, `database.rules.json`, `push-relay/relay.js`).
 
 ## 8. Zugriff ohne SDK (REST)
 
@@ -370,7 +392,7 @@ Web-App prüft deshalb der Push-Dienst alle 15 Sekunden die laufenden Dienste un
 und schickt an die **Web-Geräte** des Nutzers eine Daten-Nachricht:
 
 ```
-type  = "shiftHalf" | "shiftLastHour" | "shiftAutoEnded"
+type  = "shiftHalf" | "shiftLastHour" | "shiftSecondBreak" | "shiftAutoEnded"
 to    = <uid des Nutzers>
 start = <Dienstbeginn>
 ```
@@ -379,10 +401,12 @@ start = <Dienstbeginn>
 | --- | --- | --- |
 | 240 Minuten (50 %) | `shiftHalf` | merkt es sich unter `/shiftPush/<uid>` |
 | 420 Minuten (eine Stunde vor Schluss) | `shiftLastHour` | ebenso |
-| 600 Minuten | `shiftAutoEnded` | trägt das Dienstende ein: `history/<uid>/<start>` mit `auto: true` (nur wenn der Nutzer die Schicht nicht schon selbst gesichert hat), löscht `shift/<uid>` und den Status für Freunde, der zu diesem Dienst gehört |
+| 525 Minuten (8:45 Stunden, zweite Pause) | `shiftSecondBreak` | ebenso |
+| 645 Minuten (10:45 Stunden) | `shiftAutoEnded` | trägt das Dienstende ein: `history/<uid>/<start>` mit `auto: true` (nur wenn der Nutzer die Schicht nicht schon selbst gesichert hat), löscht `shift/<uid>` und den Status für Freunde, der zu diesem Dienst gehört |
 
 Eine verpasste Schwelle wird nur nachgereicht, solange die nächste noch nicht erreicht ist
-(der Halbzeit-Hinweis bis 420 Minuten, „Nur noch 1 Stunde“ bis 480 Minuten); das automatische
+(der Halbzeit-Hinweis bis 420 Minuten, „Nur noch 1 Stunde“ bis 480 Minuten, die zweite Pause
+bis 570 Minuten); das automatische
 Dienstende wird höchstens zwei Stunden verspätet noch gemeldet. Ist die Seite gerade offen,
 zeigt sie den Hinweis selbst; beide tragen dasselbe Kennzeichen, es erscheint also nur eine
 Benachrichtigung.

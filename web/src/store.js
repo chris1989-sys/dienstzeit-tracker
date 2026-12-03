@@ -8,7 +8,7 @@
 // dieser Stand im Speicher des Browsers (localStorage).
 //
 // Dieses Modul kennt weder Firebase noch die Oberfläche; so lässt es sich mit Node testen.
-import { AUTO_END_MS, PANNEN_MAX, evaluate } from './shiftmath.js';
+import { AUTO_END_MS, HALF_MS, LAST_HOUR_MS, SECOND_BREAK_MS, PANNEN_MAX, evaluate } from './shiftmath.js';
 import { desiredStatus, notifyMode } from './friendsmath.js';
 
 export const STORAGE_KEY = 'dz.state.v1';
@@ -26,7 +26,7 @@ export function emptyState() {
     history: {},
     /** Dienstbeginne, deren Sicherung im Konto wieder gelöscht werden muss (nach „Rückgängig“). */
     deletes: [],
-    /** Welche Hinweise zum laufenden Dienst schon erledigt sind: { start, half, lastHour }. */
+    /** Welche Hinweise zum laufenden Dienst schon erledigt sind: { start, half, lastHour, secondBreak }. */
     hints: null,
     /** Konto, für das die Merker gelten (das zuletzt angemeldete). */
     uid: null,
@@ -74,7 +74,12 @@ export function sanitize(raw) {
   }
   state.deletes = Array.isArray(raw.deletes) ? raw.deletes.filter(Number.isInteger) : [];
   if (raw.hints && typeof raw.hints === 'object' && Number.isInteger(raw.hints.start)) {
-    state.hints = { start: raw.hints.start, half: raw.hints.half === true, lastHour: raw.hints.lastHour === true };
+    state.hints = {
+      start: raw.hints.start,
+      half: raw.hints.half === true,
+      lastHour: raw.hints.lastHour === true,
+      secondBreak: raw.hints.secondBreak === true,
+    };
   }
   state.uid = typeof raw.uid === 'string' && raw.uid ? raw.uid : null;
   state.visible = raw.visible !== false;
@@ -166,7 +171,7 @@ export class Store {
     s.shift = { start: now, pannen: 0, updatedAt: now }; // Pannen-Zähler beginnt bei 0
     s.shiftDirty = true;
     s.shiftChangedAt = now;
-    s.hints = { start: now, half: false, lastHour: false };
+    s.hints = { start: now, half: false, lastHour: false, secondBreak: false };
     this.save();
     return s.shift;
   }
@@ -176,7 +181,7 @@ export class Store {
     const s = this.state;
     const shift = s.shift;
     if (!shift) return null;
-    // Nie vor dem Beginn und nie später als 10 Stunden danach.
+    // Nie vor dem Beginn und nie später als das automatische Dienstende (10:45 Stunden danach).
     const end = Math.min(Math.max(now, shift.start), shift.start + AUTO_END_MS);
     const entry = { start: shift.start, end, pannen: shift.pannen, dirty: true };
     if (auto || end - shift.start >= AUTO_END_MS) entry.auto = true;
@@ -201,8 +206,10 @@ export class Store {
     s.shift = { start, pannen: entry.pannen, updatedAt: now };
     s.shiftDirty = true;
     s.shiftChangedAt = now;
-    s.hints = { start, half: true, lastHour: true };
-    this.tick(now); // rechnet die Hinweise passend zur verstrichenen Zeit neu aus
+    // Was vor dem Dienstende schon fällig war, wird nicht noch einmal gemeldet – alles Spätere schon.
+    const elapsed = Math.max(0, now - start);
+    s.hints = { start, half: elapsed >= HALF_MS, lastHour: elapsed >= LAST_HOUR_MS, secondBreak: elapsed >= SECOND_BREAK_MS };
+    this.tick(now); // falls inzwischen sogar das automatische Dienstende erreicht ist
     this.save();
     return true;
   }
@@ -221,25 +228,34 @@ export class Store {
   }
 
   /**
-   * Prüft den laufenden Dienst: nach 10 Stunden wird er automatisch beendet, fällige Hinweise
-   * werden gemeldet. Darf beliebig oft aufgerufen werden.
-   * Ergebnis: { autoEnded: Eintrag | null, half: bool, lastHour: bool } (true = jetzt anzeigen)
+   * Prüft den laufenden Dienst: 10:45 Stunden nach Beginn (10 Stunden Arbeitszeit + 45 Minuten
+   * Pause) wird er automatisch beendet, fällige Hinweise werden gemeldet. Darf beliebig oft
+   * aufgerufen werden.
+   * Ergebnis: { autoEnded: Eintrag | null, half, lastHour, secondBreak } (true = jetzt anzeigen)
    */
   tick(now) {
     const s = this.state;
-    const result = { autoEnded: null, half: false, lastHour: false };
+    const result = { autoEnded: null, half: false, lastHour: false, secondBreak: false };
     if (!s.shift) return result;
     const elapsed = Math.max(0, now - s.shift.start);
-    const hints = s.hints && s.hints.start === s.shift.start ? s.hints : { start: s.shift.start, half: false, lastHour: false };
-    const tick = evaluate(elapsed, hints.half, hints.lastHour);
+    const hints = s.hints && s.hints.start === s.shift.start
+      ? s.hints
+      : { start: s.shift.start, half: false, lastHour: false, secondBreak: false };
+    const tick = evaluate(elapsed, hints.half, hints.lastHour, hints.secondBreak === true);
     if (tick.autoEnd) {
       result.autoEnded = this.endShift(s.shift.start + AUTO_END_MS, true);
       return result;
     }
-    if (tick.markHalf || tick.markLastHour || s.hints !== hints) {
-      s.hints = { start: s.shift.start, half: hints.half || tick.markHalf, lastHour: hints.lastHour || tick.markLastHour };
+    if (tick.markHalf || tick.markLastHour || tick.markSecondBreak || s.hints !== hints) {
+      s.hints = {
+        start: s.shift.start,
+        half: hints.half || tick.markHalf,
+        lastHour: hints.lastHour || tick.markLastHour,
+        secondBreak: hints.secondBreak === true || tick.markSecondBreak,
+      };
       result.half = tick.sendHalf;
       result.lastHour = tick.sendLastHour;
+      result.secondBreak = tick.sendSecondBreak;
       this.save();
     }
     return result;
@@ -452,7 +468,7 @@ export class Store {
       s.history[key] = cloudEntry(value);
       if (!local) added += 1;
       changed = true;
-      // Der hier noch laufende Dienst wurde woanders beendet (anderes Gerät oder automatisch nach 10 Stunden).
+      // Der hier noch laufende Dienst wurde woanders beendet (anderes Gerät oder automatisches Dienstende).
       if (s.shift && s.shift.start === value.start) {
         s.shift = null;
         s.shiftDirty = false;

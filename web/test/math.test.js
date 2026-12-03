@@ -6,7 +6,7 @@ import {
 } from '../src/shiftmath.js';
 import {
   isValidCode, randomCode, normalizeCode, formatCode, cleanName, isValidName, isOnDuty,
-  desiredStatus, sortForDisplay, notifyMode,
+  desiredStatus, sortForDisplay, notifyMode, dutyOutlook, dutyOutlookText,
 } from '../src/friendsmath.js';
 
 const min = (n) => n * MINUTE_MS;
@@ -35,15 +35,28 @@ test('Dauer als Stunden:Minuten', () => {
   assert.equal(formatDuration(min(600)), '10:00');
 });
 
-test('Hinweise: Halbzeit bei 240, letzte Stunde bei 420, automatisches Ende bei 600 Minuten', () => {
-  assert.deepEqual(evaluate(min(239), false, false), { autoEnd: false, markHalf: false, sendHalf: false, markLastHour: false, sendLastHour: false });
+test('Hinweise: Halbzeit bei 240, letzte Stunde bei 420, zweite Pause bei 525, automatisches Ende bei 645 Minuten', () => {
+  const none = {
+    autoEnd: false, markHalf: false, sendHalf: false, markLastHour: false, sendLastHour: false,
+    markSecondBreak: false, sendSecondBreak: false,
+  };
+  assert.deepEqual(evaluate(min(239), false, false), none);
   assert.equal(evaluate(min(240), false, false).sendHalf, true);
   assert.equal(evaluate(min(240), true, false).sendHalf, false);
   assert.equal(evaluate(min(420), true, false).sendLastHour, true);
   // Veraltet: nur abhaken, nicht mehr zeigen.
-  assert.deepEqual(evaluate(min(430), false, false), { autoEnd: false, markHalf: true, sendHalf: false, markLastHour: true, sendLastHour: true });
-  assert.deepEqual(evaluate(min(481), false, false), { autoEnd: false, markHalf: true, sendHalf: false, markLastHour: true, sendLastHour: false });
-  assert.equal(evaluate(min(600), true, true).autoEnd, true);
+  assert.deepEqual(evaluate(min(430), false, false), { ...none, markHalf: true, markLastHour: true, sendLastHour: true });
+  assert.deepEqual(evaluate(min(481), false, false), { ...none, markHalf: true, markLastHour: true });
+  // Zweite Pause: 8:45 Stunden nach Dienstbeginn; ab 9:30 Stunden käme die Erinnerung zu spät.
+  assert.deepEqual(evaluate(min(524), true, true, false), none);
+  assert.deepEqual(evaluate(min(525), true, true, false), { ...none, markSecondBreak: true, sendSecondBreak: true });
+  assert.deepEqual(evaluate(min(540), true, true, true), none);
+  assert.deepEqual(evaluate(min(569), true, true, false), { ...none, markSecondBreak: true, sendSecondBreak: true });
+  assert.deepEqual(evaluate(min(570), true, true, false), { ...none, markSecondBreak: true });
+  // Automatisches Ende: 10 Stunden Arbeitszeit + 45 Minuten Pause = 10:45 Stunden nach Beginn.
+  assert.equal(evaluate(min(600), true, true, true).autoEnd, false);
+  assert.equal(evaluate(min(644), true, true, true).autoEnd, false);
+  assert.equal(evaluate(min(645), true, true, true).autoEnd, true);
 });
 
 test('Datum und Uhrzeit in deutscher Schreibweise', () => {
@@ -55,10 +68,27 @@ test('Datum und Uhrzeit in deutscher Schreibweise', () => {
   assert.equal(isSameDay(t, new Date(2026, 11, 1, 0, 0).getTime()), false);
 });
 
-test('Im Dienst ist, wer vor höchstens 10 Stunden begonnen hat', () => {
+test('Freunde im Dienst: voraussichtliches Ende und Restzeit, danach Überstunden', () => {
+  const since = new Date(2026, 11, 3, 6, 10, 42).getTime(); // 06:10:42 Uhr
+  const at = (h, m, s = 0) => new Date(2026, 11, 3, h, m, s).getTime();
+  const plain = (text) => text.replace(/\u00a0/g, ' ');
+  assert.equal(plain(dutyOutlookText(since, at(10, 50))), 'Voraussichtlich bis 14:10 Uhr (noch 3:20 Std.)');
+  // Gerechnet wird mit den angezeigten Minuten: 10:50:59 Uhr zeigt dieselbe Restzeit wie 10:50:00 Uhr.
+  assert.equal(plain(dutyOutlookText(since, at(10, 50, 59))), 'Voraussichtlich bis 14:10 Uhr (noch 3:20 Std.)');
+  assert.equal(plain(dutyOutlookText(since, at(6, 10, 50))), 'Voraussichtlich bis 14:10 Uhr (noch 8:00 Std.)');
+  assert.equal(plain(dutyOutlookText(since, at(14, 9, 30))), 'Voraussichtlich bis 14:10 Uhr (noch 0:01 Std.)');
+  assert.equal(plain(dutyOutlookText(since, at(14, 10, 5))), 'Überstunden seit 14:10 Uhr (bisher 0:00 Std.)');
+  assert.equal(plain(dutyOutlookText(since, at(15, 35))), 'Überstunden seit 14:10 Uhr (bisher 1:25 Std.)');
+  assert.deepEqual(dutyOutlook(since, at(10, 50)), { end: since + min(480), overtime: false, minutes: 200 });
+  // Umbruch nur vor der Klammer: innerhalb von Uhrzeit und Restzeit stehen geschützte Leerzeichen.
+  assert.equal(dutyOutlookText(since, at(10, 50)), 'Voraussichtlich bis 14:10\u00a0Uhr (noch\u00a03:20\u00a0Std.)');
+});
+
+test('Im Dienst ist, wer vor weniger als 10:45 Stunden begonnen hat', () => {
   const now = 1_800_000_000_000;
-  assert.equal(isRunning(now - min(599), now), true);
-  assert.equal(isRunning(now - min(600), now), false);
+  assert.equal(isRunning(now - min(600), now), true);
+  assert.equal(isRunning(now - min(644), now), true);
+  assert.equal(isRunning(now - min(645), now), false);
   assert.equal(isRunning(now + min(14), now), true, 'Uhren dürfen etwas abweichen');
   assert.equal(isRunning(now + min(16), now), false);
   assert.equal(isRunning(null, now), false);
@@ -90,7 +120,8 @@ test('Status für Freunde nur im Dienst UND sichtbar', () => {
   assert.equal(desiredStatus(true, now - min(30), now), now - min(30));
   assert.equal(desiredStatus(false, now - min(30), now), null);
   assert.equal(desiredStatus(true, null, now), null);
-  assert.equal(desiredStatus(true, now - min(601), now), null);
+  assert.equal(desiredStatus(true, now - min(601), now), now - min(601), '10 Stunden nach Beginn läuft der Dienst noch');
+  assert.equal(desiredStatus(true, now - min(646), now), null);
 });
 
 test('Freundesliste: wer im Dienst ist zuerst, sonst nach Namen', () => {

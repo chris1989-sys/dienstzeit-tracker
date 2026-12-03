@@ -31,6 +31,7 @@ object Notifications {
     private const val ID_LAST_HOUR = 3
     private const val ID_AUTO_END = 4
     private const val ID_ENDED = 5
+    private const val ID_SECOND_BREAK = 6
 
     /** So lange bleibt "Dienst beendet – Rückgängig" nach einem Dienstende aus der Benachrichtigung stehen. */
     private const val ENDED_TIMEOUT_MS = 2 * 60_000L
@@ -126,6 +127,15 @@ object Notifications {
     fun showLastHour(context: Context) =
         showHint(context, ID_LAST_HOUR, context.getString(R.string.notif_last_hour_title), context.getString(R.string.notif_last_hour_text))
 
+    /** 8:45 Stunden nach Dienstbeginn: Wer länger als 9 Stunden arbeitet, braucht 45 statt 30 Minuten Pause. */
+    fun showSecondBreak(context: Context) =
+        showHint(
+            context,
+            ID_SECOND_BREAK,
+            context.getString(R.string.notif_second_break_title),
+            context.getString(R.string.notif_second_break_text),
+        )
+
     fun showAutoEnded(context: Context) =
         showHint(context, ID_AUTO_END, context.getString(R.string.notif_auto_end_title), context.getString(R.string.notif_auto_end_text))
 
@@ -168,6 +178,7 @@ object Notifications {
         val manager = NotificationManagerCompat.from(context)
         manager.cancel(ID_HALF)
         manager.cancel(ID_LAST_HOUR)
+        manager.cancel(ID_SECOND_BREAK)
     }
 
     fun cancelAutoEnded(context: Context) = NotificationManagerCompat.from(context).cancel(ID_AUTO_END)

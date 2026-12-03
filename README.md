@@ -31,11 +31,15 @@ Spätere Versionen findet die App selbst („Update verfügbar“) und installie
 - **Fortschritt** in Prozent von 8 Stunden (480 Minuten, Pause inklusive). Die Zahl läuft
   über 100 % weiter (Überstunden), der Balken wechselt dann die Farbe. Ein kleines gelbes
   Auto fährt auf dem Balken mit.
-- **Automatisches Dienstende** nach 10 Stunden – auch im Hintergrund und bei gesperrtem Display.
+- **Pausen eingerechnet:** Alle Zeiten zählen ab Dienstbeginn, Pausen inklusive. Bis 9 Stunden
+  Arbeitszeit gehören 30 Minuten Pause dazu (deshalb sind 8 Stunden = 100 %), darüber 45 Minuten.
+- **Automatisches Dienstende** nach 10 Stunden Arbeitszeit – das ist 10:45 Stunden nach
+  Dienstbeginn – auch im Hintergrund und bei gesperrtem Display.
 - **Pannen heute**: Zähler mit + und −, beginnt bei jedem Dienstbeginn bei 0 und wird mit
   der Schicht gespeichert.
-- **Hinweise** bei 50 % („Die Hälfte hast du geschafft, weiter so.“) und nach 420 Minuten
-  („Nur noch 1 Stunde, gleich ist Feierabend.“).
+- **Hinweise** bei 50 % („Die Hälfte hast du geschafft, weiter so.“), nach 420 Minuten
+  („Nur noch 1 Stunde, gleich ist Feierabend.“) und 8:45 Stunden nach Dienstbeginn
+  („Achte auf deine 2. Pause vor der 9. Stunde.“).
 - **Historie** aller Schichten (Datum, Beginn, Ende, Dauer, Pannen), unbegrenzt gespeichert.
 - **Zuverlässig im Hintergrund**: Vordergrund-Dienst mit Dauerbenachrichtigung, System-Wecker
   als Sicherheitsnetz, Fortsetzen nach einem Neustart des Handys.
@@ -61,8 +65,11 @@ Verbindung zu der Datenbank auf.
 - **Freunde nur per Code und nur mit Bestätigung:** Man trägt den Code eines Freundes ein; erst
   wenn er die Anfrage annimmt, sehen sich beide. Eine Suche nach Namen gibt es nicht.
 - **Schalter „Für Freunde sichtbar“:** unabhängig vom Dienst-Knopf. Nur wer im Dienst ist **und**
-  den Schalter an hat, erscheint bei seinen Freunden als „im Dienst seit …“. Bei Dienstende
-  und beim automatischen Dienstende nach 10 Stunden verschwindet der Status wieder.
+  den Schalter an hat, erscheint bei seinen Freunden als „Im Dienst seit …“ – samt
+  voraussichtlichem Dienstende (8 Stunden nach Beginn) und Restzeit, danach mit den
+  Überstunden. Bei Dienstende und beim automatischen Dienstende verschwindet der Status wieder.
+- **Offene Anfragen auf einen Blick:** Eine rote Zahl am Freunde-Symbol der Startseite zeigt,
+  wie viele Freundschaftsanfragen noch auf eine Antwort warten.
 - **Benachrichtigung**, wenn ein Freund in den Dienst geht – wahlweise immer, nur wenn man
   selbst im Dienst ist, oder gar nicht.
 - **Konto löschen** in der App entfernt alles: Code, Name, Status, Freundschaften, Anfragen
@@ -104,7 +111,8 @@ seinem Konto gesichert.
 <https://dienstzeit-tracker.web.app> – der Tracker für das iPhone und jeden Browser, mit
 Prozentanzeige, Pannen-Zähler, Historie, „Freunde im Dienst“ und derselben Sicherung. Auf dem
 iPhone in Safari öffnen und über das Teilen-Symbol **zum Home-Bildschirm** hinzufügen; erst dann
-sind auch Benachrichtigungen möglich (ab iOS 16.4).
+sind auch Benachrichtigungen möglich (ab iOS 16.4). Die Web-App braucht iOS 15 oder neuer
+(iPhone 6s und neuer); ältere Geräte zeigen statt der Bedienung den Hinweis „Gerät zu alt“.
 
 **Einschränkung:** Die Web-App braucht für den Abgleich des Status und für Benachrichtigungen
 eine Internetverbindung. Eingaben ohne Netz merkt sie sich und liefert sie nach, sobald sie

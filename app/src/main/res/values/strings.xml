@@ -55,7 +55,7 @@
     <string name="history_time_next_day">%1$s – %2$s Uhr (Folgetag)</string>
     <string name="history_duration">Dauer: %1$s Std. (%2$d %%)</string>
     <string name="history_pannen">Pannen: %1$d</string>
-    <string name="history_auto">Automatisch nach 10 Stunden beendet</string>
+    <string name="history_auto">Automatisch beendet</string>
 
     <!-- Update -->
     <string name="update_check">Nach Updates suchen</string>
@@ -74,7 +74,7 @@
     <string name="channel_progress_name">Laufender Dienst</string>
     <string name="channel_progress_desc">Dauerbenachrichtigung mit dem Fortschritt der Schicht</string>
     <string name="channel_hints_name">Hinweise zur Schicht</string>
-    <string name="channel_hints_desc">Halbzeit, letzte Stunde und automatisches Dienstende</string>
+    <string name="channel_hints_desc">Halbzeit, letzte Stunde, 2. Pause und automatisches Dienstende</string>
     <string name="notif_ongoing_title_plain">Dienst läuft</string>
     <string name="notif_ongoing_title">Dienst läuft · %1$d %%</string>
     <string name="notif_ongoing_title_over">Dienst läuft · %1$d %% (Überstunden)</string>
@@ -89,7 +89,9 @@
     <string name="notif_last_hour_title">Fast geschafft</string>
     <string name="notif_last_hour_text">Nur noch 1 Stunde, gleich ist Feierabend.</string>
     <string name="notif_auto_end_title">Dienst automatisch beendet</string>
-    <string name="notif_auto_end_text">Nach 10 Stunden wurde das Dienstende automatisch gespeichert.</string>
+    <string name="notif_second_break_title">2. Pause</string>
+    <string name="notif_second_break_text">Achte auf deine 2. Pause vor der 9. Stunde.</string>
+    <string name="notif_auto_end_text">Nach 10 Stunden Arbeitszeit (10:45 Std. seit Dienstbeginn, mit Pausen) wurde das Dienstende automatisch gespeichert.</string>
 
     <!-- Erster Start -->
     <string name="setup_oem_title">Noch ein Schritt bei %1$s-Handys</string>
@@ -99,6 +101,8 @@
 
     <!-- Hilfe -->
     <string name="help_title">Hilfe</string>
+    <string name="help_times_title">Zeiten und Pausen</string>
+    <string name="help_times_text">100 % sind 8 Stunden seit Dienstbeginn – die 30 Minuten Pause sind darin schon enthalten.\n\nBis 9 Stunden Arbeitszeit gehören 30 Minuten Pause dazu, darüber 45 Minuten. Deshalb erinnert die App 8:45 Stunden nach Dienstbeginn an die 2. Pause.\n\nNach 10 Stunden Arbeitszeit – das ist 10:45 Stunden nach Dienstbeginn – wird der Dienst automatisch beendet.</string>
     <string name="help_notif_title">Benachrichtigungen kommen nicht?</string>
     <string name="help_notif_text">Prüfe, ob Benachrichtigungen für die App erlaubt sind – auch die Kategorien „Laufender Dienst“ und „Hinweise zur Schicht“ sowie, falls du die Freunde-Funktion nutzt, „Freunde im Dienst“.</string>
     <string name="help_notif_button">Benachrichtigungs-Einstellungen öffnen</string>
@@ -207,6 +211,13 @@
     <string name="friends_list_empty">Noch keine Freunde. Gib deinen Code weiter oder trage unten den Code eines Freundes ein.</string>
     <string name="friends_status_on_duty">Im Dienst seit %1$s Uhr</string>
     <string name="friends_status_off_duty">Nicht im Dienst</string>
+    <!-- Geschützte Leerzeichen: Auf schmalen Anzeigen bricht die Zeile nur vor der Klammer um. -->
+    <string name="friends_outlook_until">Voraussichtlich bis %1$s\u00A0Uhr (noch\u00A0%2$s\u00A0Std.)</string>
+    <string name="friends_outlook_overtime">Überstunden seit %1$s\u00A0Uhr (bisher\u00A0%2$s\u00A0Std.)</string>
+    <plurals name="friends_requests_badge">
+        <item quantity="one">Freunde – %d offene Freundschaftsanfrage</item>
+        <item quantity="other">Freunde – %d offene Freundschaftsanfragen</item>
+    </plurals>
     <string name="friends_unknown_name">Unbekannt</string>
     <string name="friends_remove">Freund entfernen</string>
     <string name="friends_remove_title">%1$s entfernen?</string>

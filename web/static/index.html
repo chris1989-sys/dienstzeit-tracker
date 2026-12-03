@@ -17,6 +17,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/alt.js" defer></script>
   <script type="module" src="/assets/app.js"></script>
 </head>
 <body>
@@ -25,11 +26,23 @@
       <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15.5 4.5 8 12l7.5 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
     <h1 id="barTitle">Dienstzeit Tracker</h1>
+    <button id="friendsBarButton" class="icon-button" type="button" aria-label="Freunde im Dienst">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M16,11c1.66,0 2.99,-1.34 2.99,-3S17.66,5 16,5c-1.66,0 -3,1.34 -3,3s1.34,3 3,3zM8,11c1.66,0 2.99,-1.34 2.99,-3S9.66,5 8,5C6.34,5 5,6.34 5,8s1.34,3 3,3zM8,13c-2.33,0 -7,1.17 -7,3.5L1,19h14v-2.5c0,-2.33 -4.67,-3.5 -7,-3.5zM16,13c-0.29,0 -0.62,0.02 -0.97,0.05 1.16,0.84 1.97,1.97 1.97,3.45L17,19h6v-2.5c0,-2.33 -4.67,-3.5 -7,-3.5z"/></svg>
+      <span id="friendsBadge" class="count-badge" hidden></span>
+    </button>
     <button id="helpButton" class="text-button on-bar" type="button">Hilfe</button>
   </header>
 
   <main>
     <noscript><p class="card">Diese App braucht JavaScript.</p></noscript>
+
+    <!-- Erscheint nur, wenn die App auf diesem Gerät nicht starten kann (siehe assets/alt.js). -->
+    <section id="startProblem" class="card notice" role="alert" hidden>
+      <h2 id="startProblemTitle"></h2>
+      <p id="startProblemText" class="small"></p>
+      <p id="startProblemDevice" class="small muted" hidden></p>
+      <button id="startProblemReload" class="button tonal" type="button" hidden>Neu laden</button>
+    </section>
 
     <!-- ================================================================ Startseite -->
     <section id="view-home" class="view">
@@ -223,7 +236,7 @@
         <h2>Benachrichtigungen auf diesem Gerät</h2>
         <p id="pushState"></p>
         <button id="pushButton" class="button tonal" type="button" hidden>Benachrichtigungen einschalten</button>
-        <p class="small">Halbzeit, letzte Stunde und das automatische Dienstende nach 10 Stunden – auch wenn die App geschlossen ist. Dafür muss dieses Gerät online sein.</p>
+        <p class="small">Halbzeit, letzte Stunde, die Erinnerung an die 2. Pause und das automatische Dienstende – auch wenn die App geschlossen ist. Dafür muss dieses Gerät online sein.</p>
       </div>
 
       <div class="card">
@@ -248,7 +261,8 @@
     <section id="view-help" class="view" hidden>
       <div class="card">
         <h2>So funktioniert es</h2>
-        <p class="small">Tippe bei Schichtbeginn auf „Dienstbeginn“ und am Ende auf „Dienstende“. 100 % entsprechen 8 Stunden (die Pause ist darin schon enthalten); danach zählt die Anzeige als Überstunden weiter. Nach 10 Stunden wird der Dienst automatisch beendet. Jede abgeschlossene Schicht steht in der Historie.</p>
+        <p class="small">Tippe bei Schichtbeginn auf „Dienstbeginn“ und am Ende auf „Dienstende“. 100 % entsprechen 8 Stunden (die Pause ist darin schon enthalten); danach zählt die Anzeige als Überstunden weiter. Jede abgeschlossene Schicht steht in der Historie.</p>
+        <p class="small">Pausen: Bis 9 Stunden Arbeitszeit gehören 30 Minuten Pause dazu, darüber 45 Minuten. Deshalb erinnert die App 8:45 Stunden nach Dienstbeginn an die 2. Pause. Nach 10 Stunden Arbeitszeit – das ist 10:45 Stunden nach Dienstbeginn – wird der Dienst automatisch beendet.</p>
       </div>
       <div class="card">
         <h2>Internet nötig</h2>
@@ -277,6 +291,7 @@
     <button id="toastAction" class="text-button" type="button" hidden></button>
   </div>
 
+  <div id="dialogShade" class="shade" hidden></div>
   <dialog id="dialog" class="dialog">
     <form method="dialog">
       <h2 id="dialogTitle"></h2>

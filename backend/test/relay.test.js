@@ -185,7 +185,7 @@ test('Aufraeumen: abgelaufene Status und alte Merkzettel verschwinden, gueltige 
   const now = Date.now();
   await db.ref('status').set({
     anna: { state: 'onDuty', since: now - 2 * HOUR },
-    ben: { state: 'onDuty', since: now - 11 * HOUR },
+    ben: { state: 'onDuty', since: now - 12 * HOUR },
     cem: { state: 'kaputt', since: now },
   });
   await db.ref('pushState').set({
@@ -266,7 +266,7 @@ test('"Nur wenn ich selbst im Dienst bin": fuer Web-Geraete entscheidet der Dien
   assert.deepStrictEqual(messaging.sent.filter((m) => m.data.to === 'dora').map((m) => m.fid).sort(), ['fid-dora', 'fid-dora-web']);
 
   // Ein laengst abgelaufener Dienst zaehlt nicht.
-  await db.ref('shift/dora').set({ start: Date.now() - 11 * HOUR, pannen: 0, updatedAt: Date.now() - 11 * HOUR });
+  await db.ref('shift/dora').set({ start: Date.now() - 12 * HOUR, pannen: 0, updatedAt: Date.now() - 12 * HOUR });
   messaging.sent.length = 0;
   await relay.handleStatus('anna', { state: 'onDuty', since: Date.now() + 1 });
   assert.deepStrictEqual(messaging.sent.filter((m) => m.data.to === 'dora').map((m) => m.fid), ['fid-dora']);
@@ -291,7 +291,10 @@ test('Frisch eingetragene Geraete werden nicht gleich wieder entfernt', async ()
 // ------------------------------------------------------------------ Hinweise zum eigenen Dienst
 
 test('Rechenregeln der Hinweise: wie in der Android-App', () => {
-  const none = { autoEnd: false, markHalf: false, sendHalf: false, markLastHour: false, sendLastHour: false };
+  const none = {
+    autoEnd: false, markHalf: false, sendHalf: false, markLastHour: false, sendLastHour: false,
+    markSecondBreak: false, sendSecondBreak: false,
+  };
   assert.deepStrictEqual(evaluateShift(4 * HOUR - 1, false, false), none);
   assert.deepStrictEqual(evaluateShift(4 * HOUR, false, false), { ...none, markHalf: true, sendHalf: true });
   assert.deepStrictEqual(evaluateShift(5 * HOUR, true, false), none);
@@ -299,7 +302,16 @@ test('Rechenregeln der Hinweise: wie in der Android-App', () => {
   // Dienst war lange nicht erreichbar: Veraltetes wird nur abgehakt
   assert.deepStrictEqual(evaluateShift(7 * HOUR, false, false), { ...none, markHalf: true, markLastHour: true, sendLastHour: true });
   assert.deepStrictEqual(evaluateShift(8 * HOUR, false, false), { ...none, markHalf: true, markLastHour: true });
-  assert.strictEqual(evaluateShift(10 * HOUR, true, true).autoEnd, true);
+  // Erinnerung an die zweite Pause: 8:45 Stunden nach Dienstbeginn, zu spaet ab 9:30 Stunden
+  assert.deepStrictEqual(evaluateShift(8 * HOUR + 45 * MIN - 1, true, true, false), none);
+  assert.deepStrictEqual(evaluateShift(8 * HOUR + 45 * MIN, true, true, false), { ...none, markSecondBreak: true, sendSecondBreak: true });
+  assert.deepStrictEqual(evaluateShift(9 * HOUR, true, true, true), none);
+  assert.deepStrictEqual(evaluateShift(9 * HOUR + 30 * MIN, true, true, false), { ...none, markSecondBreak: true });
+  // Automatisches Ende: 10 Stunden Arbeitszeit + 45 Minuten Pause = 10:45 Stunden nach Beginn
+  assert.strictEqual(evaluateShift(10 * HOUR, true, true, true).autoEnd, false);
+  assert.strictEqual(evaluateShift(10 * HOUR + 45 * MIN - 1, true, true, true).autoEnd, false);
+  assert.strictEqual(evaluateShift(10 * HOUR + 45 * MIN, true, true, true).autoEnd, true);
+  assert.strictEqual(DUTY_MAX_MS, 645 * MIN);
 });
 
 async function webUser(start, more = {}) {
@@ -325,7 +337,7 @@ test('Halbzeit und "noch 1 Stunde": je einmal, nur an die Web-Geraete des Nutzer
   assert.deepStrictEqual(messaging.fids(), ['fid-anna-web', 'fid-anna-web2']);
   assert.deepStrictEqual(messaging.sent[0].data, { type: 'shiftHalf', to: 'anna', start: String(start) });
   assert.deepStrictEqual(messaging.sent[0].webpush, { headers: { TTL: String(SHIFT_PUSH_TTL_MS / 1000), Urgency: 'high' } });
-  assert.deepStrictEqual((await db.ref('shiftPush/anna').get()).val(), { start, half: true, lastHour: false });
+  assert.deepStrictEqual((await db.ref('shiftPush/anna').get()).val(), { start, half: true, lastHour: false, secondBreak: false });
 
   // weitere Pruefungen: nichts Neues - auch nicht nach einem Neustart des Dienstes
   clock = start + 5 * HOUR;
@@ -337,12 +349,54 @@ test('Halbzeit und "noch 1 Stunde": je einmal, nur an die Web-Geraete des Nutzer
   await relay.checkShift('anna', value);
   assert.strictEqual(messaging.sent.length, 4);
   assert.strictEqual(messaging.sent[3].data.type, 'shiftLastHour');
-  assert.deepStrictEqual((await db.ref('shiftPush/anna').get()).val(), { start, half: true, lastHour: true });
+  assert.deepStrictEqual((await db.ref('shiftPush/anna').get()).val(), { start, half: true, lastHour: true, secondBreak: false });
 
-  clock = start + 9 * HOUR;
+  clock = start + 8 * HOUR + 30 * MIN;
   await relay.checkShift('anna', value);
   assert.strictEqual(messaging.sent.length, 4);
   assert.strictEqual(relay.stats.shiftHints, 4);
+});
+
+test('Erinnerung an die zweite Pause: 8:45 Stunden nach Dienstbeginn, einmal, nur an Web-Geraete', async () => {
+  const start = Date.now() - 9 * HOUR;
+  const value = await webUser(start);
+  await db.ref('shiftPush/anna').set({ start, half: true, lastHour: true });
+  let clock = start + 8 * HOUR + 44 * MIN;
+  const messaging = fakeMessaging();
+  const relay = createRelay({ db, messaging, log: quiet, now: () => clock });
+
+  await relay.checkShift('anna', value);
+  assert.strictEqual(messaging.sent.length, 0, 'eine Minute vorher noch nichts');
+
+  clock = start + 8 * HOUR + 45 * MIN + 2000;
+  await relay.checkShift('anna', value);
+  assert.deepStrictEqual(messaging.fids(), ['fid-anna-web', 'fid-anna-web2']);
+  assert.deepStrictEqual(messaging.sent[0].data, { type: 'shiftSecondBreak', to: 'anna', start: String(start) });
+  assert.deepStrictEqual(messaging.sent[0].webpush, { headers: { TTL: String(SHIFT_PUSH_TTL_MS / 1000), Urgency: 'high' } });
+  assert.deepStrictEqual((await db.ref('shiftPush/anna').get()).val(), { start, half: true, lastHour: true, secondBreak: true });
+
+  // danach nichts mehr - auch nicht nach einem Neustart des Dienstes
+  clock = start + 9 * HOUR + 10 * MIN;
+  await relay.checkShift('anna', value);
+  await createRelay({ db, messaging, log: quiet, now: () => clock }).checkShift('anna', value);
+  assert.strictEqual(messaging.sent.length, 2);
+  // und der Dienst laeuft weiter: beendet wird erst 10:45 Stunden nach Beginn
+  clock = start + 10 * HOUR + 30 * MIN;
+  await relay.checkShift('anna', value);
+  assert.strictEqual((await db.ref('shift/anna').get()).exists(), true);
+  assert.strictEqual(messaging.sent.length, 2);
+});
+
+test('Erinnerung an die zweite Pause kommt nicht mehr, wenn 9 Stunden Arbeitszeit schon vorbei sind', async () => {
+  const start = Date.now() - 9 * HOUR - 31 * MIN;
+  const value = await webUser(start);
+  await db.ref('shiftPush/anna').set({ start, half: true, lastHour: true });
+  const messaging = fakeMessaging();
+
+  await createRelay({ db, messaging, log: quiet }).checkShift('anna', value);
+
+  assert.strictEqual(messaging.sent.length, 0);
+  assert.deepStrictEqual((await db.ref('shiftPush/anna').get()).val(), { start, half: true, lastHour: true, secondBreak: true });
 });
 
 test('Veraltete Hinweise werden nicht nachgereicht', async () => {
@@ -354,7 +408,7 @@ test('Veraltete Hinweise werden nicht nachgereicht', async () => {
   await relay.checkShift('anna', value); // der Dienst erfaehrt erst nach 8 Stunden davon
 
   assert.strictEqual(messaging.sent.length, 0);
-  assert.deepStrictEqual((await db.ref('shiftPush/anna').get()).val(), { start, half: true, lastHour: true });
+  assert.deepStrictEqual((await db.ref('shiftPush/anna').get()).val(), { start, half: true, lastHour: true, secondBreak: false });
 });
 
 test('Neuer Dienst: die Merkliste des alten gilt nicht mehr', async () => {
@@ -370,11 +424,11 @@ test('Neuer Dienst: die Merkliste des alten gilt nicht mehr', async () => {
   assert.strictEqual(messaging.sent[0].data.type, 'shiftHalf');
 });
 
-test('Automatisches Dienstende nach 10 Stunden: Sicherung, Status, Meldung', async () => {
-  const start = Date.now() - 10 * HOUR - MIN;
+test('Automatisches Dienstende 10:45 Stunden nach Beginn: Sicherung, Status, Meldung', async () => {
+  const start = Date.now() - DUTY_MAX_MS - MIN;
   const value = await webUser(start, { pannen: 4, updatedAt: start + HOUR });
   await db.ref('status/anna').set({ state: 'onDuty', since: start });
-  await db.ref('shiftPush/anna').set({ start, half: true, lastHour: true });
+  await db.ref('shiftPush/anna').set({ start, half: true, lastHour: true, secondBreak: true });
   const messaging = fakeMessaging();
   const relay = createRelay({ db, messaging, log: quiet });
 
@@ -393,7 +447,7 @@ test('Automatisches Dienstende nach 10 Stunden: Sicherung, Status, Meldung', asy
 });
 
 test('Automatisches Dienstende: laesst einen anderen Dienst und einen fremden Status in Ruhe', async () => {
-  const start = Date.now() - 10 * HOUR - MIN;
+  const start = Date.now() - DUTY_MAX_MS - MIN;
   const value = await webUser(start);
   // Der Nutzer hat inzwischen selbst beendet und neu begonnen; der Status gehoert zum neuen Dienst.
   const next = Date.now() - MIN;
@@ -411,7 +465,7 @@ test('Automatisches Dienstende: laesst einen anderen Dienst und einen fremden St
 });
 
 test('Automatisches Dienstende: ein schon gesicherter Eintrag des Nutzers bleibt unveraendert', async () => {
-  const start = Date.now() - 10 * HOUR - MIN;
+  const start = Date.now() - DUTY_MAX_MS - MIN;
   const value = await webUser(start, { pannen: 2 });
   // Der Nutzer hat kurz vorher selbst beendet: Sein Eintrag ist schon gesichert, nur der laufende
   // Dienst steht noch in der Datenbank.
@@ -468,9 +522,16 @@ test('Laufender Dienst: beobachtet /shift und prueft im Takt', async () => {
     await relay.idle();
     assert.strictEqual(messaging.sent.length, 2);
 
+    // 10 Stunden nach Beginn laeuft der Dienst noch (nur Abgelaufenes wird still abgehakt) ...
     clock = start + 10 * HOUR + 1000;
     await relay.tickShifts();
+    assert.strictEqual(messaging.sent.length, 2);
+    assert.strictEqual((await db.ref('shift/anna').get()).exists(), true);
+    // ... beendet wird er 10:45 Stunden nach Beginn.
+    clock = start + DUTY_MAX_MS + 1000;
+    await relay.tickShifts();
     await waitFor(() => messaging.sent.length === 4, 'Meldung zum automatischen Dienstende');
+    assert.strictEqual((await db.ref('history/anna/' + start + '/end').get()).val(), start + DUTY_MAX_MS);
     assert.strictEqual((await db.ref('history/anna/' + start + '/pannen').get()).val(), 3);
     assert.strictEqual((await db.ref('shift/anna').get()).exists(), false);
 
@@ -485,7 +546,7 @@ test('Laufender Dienst: beobachtet /shift und prueft im Takt', async () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
     await relay.idle();
     assert.strictEqual((await db.ref('shiftPush/anna').get()).exists(), false);
-    clock = next + 10 * HOUR + 1000;
+    clock = next + DUTY_MAX_MS + 1000;
     await relay.tickShifts();
     assert.strictEqual(messaging.sent.length, 6);
   } finally {

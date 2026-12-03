@@ -12,7 +12,8 @@ const FILES = __FILES__;
 const CACHE = 'dz-app-' + VERSION;
 const SESSION_CACHE = 'dz-sitzung';
 const SESSION_URL = '/__dz/sitzung.json';
-const TEN_HOURS_MS = 10 * 60 * 60 * 1000;
+/** Ein Dienst endet spätestens 10:45 Stunden nach Beginn (10 Stunden Arbeitszeit + 45 Minuten Pause). */
+const DUTY_MAX_MS = (10 * 60 + 45) * 60 * 1000;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -66,7 +67,7 @@ function noteFor(data, now) {
   switch (data.type) {
     case 'friendOnDuty': {
       const since = Number(data.since);
-      if (!Number.isFinite(since) || since <= now - TEN_HOURS_MS) return null; // längst vorbei
+      if (!Number.isFinite(since) || since <= now - DUTY_MAX_MS) return null; // längst vorbei
       const name = String(data.name || '').trim().slice(0, 30);
       return {
         title: name ? name + ' ist im Dienst' : 'Ein Freund ist im Dienst',
@@ -79,10 +80,12 @@ function noteFor(data, now) {
       return { title: 'Halbzeit', body: 'Die Hälfte hast du geschafft, weiter so.', tag: 'dienst-' + start + '-halb', url: '/' };
     case 'shiftLastHour':
       return { title: 'Fast geschafft', body: 'Nur noch 1 Stunde, gleich ist Feierabend.', tag: 'dienst-' + start + '-stunde', url: '/' };
+    case 'shiftSecondBreak':
+      return { title: '2. Pause', body: 'Achte auf deine 2. Pause vor der 9. Stunde.', tag: 'dienst-' + start + '-pause', url: '/' };
     case 'shiftAutoEnded':
       return {
         title: 'Dienst automatisch beendet',
-        body: 'Nach 10 Stunden wurde das Dienstende automatisch gespeichert.',
+        body: 'Nach 10 Stunden Arbeitszeit (10:45 Std. seit Dienstbeginn, mit Pausen) wurde das Dienstende automatisch gespeichert.',
         tag: 'dienst-' + start + '-ende',
         url: '/#historie',
       };

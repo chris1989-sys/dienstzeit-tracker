@@ -73,12 +73,27 @@ object FriendsMath {
     }
 
     /**
-     * Ist jemand mit Dienstbeginn [since] jetzt im Dienst? Ein Dienst endet spätestens nach
-     * 10 Stunden von selbst – ältere Einträge gelten als beendet, auch wenn sie noch in der
+     * Ist jemand mit Dienstbeginn [since] jetzt im Dienst? Ein Dienst endet spätestens 10:45 Stunden
+     * nach Beginn von selbst – ältere Einträge gelten als beendet, auch wenn sie noch in der
      * Datenbank stehen (z. B. weil das Handy beim Dienstende aus war).
      */
     fun isOnDuty(since: Long?, now: Long): Boolean =
         since != null && since > now - ShiftMath.AUTO_END_MS && since <= now + CLOCK_SKEW_MS
+
+    /** Ausblick zu einem Freund im Dienst, siehe [dutyOutlook]. [minutes] = Restzeit bzw. Überstunden. */
+    data class Outlook(val endMillis: Long, val overtime: Boolean, val minutes: Long)
+
+    /**
+     * Wann hat ein Freund mit Dienstbeginn [since] voraussichtlich Feierabend (100 % = 8 Stunden
+     * nach Dienstbeginn, die Pause ist darin enthalten), und wie lange dauert das noch – danach:
+     * seit wann macht er Überstunden? Gerechnet wird in ganzen Minuten der Uhr, damit die Restzeit
+     * zu den angezeigten Uhrzeiten passt.
+     */
+    fun dutyOutlook(since: Long, now: Long): Outlook {
+        val end = since + ShiftMath.TARGET_MS
+        val minutes = Math.floorDiv(end, ShiftMath.MINUTE_MS) - Math.floorDiv(now, ShiftMath.MINUTE_MS)
+        return if (minutes > 0) Outlook(end, overtime = false, minutes = minutes) else Outlook(end, overtime = true, minutes = -minutes)
+    }
 
     /**
      * Was soll für mich in der Datenbank stehen? Dienstbeginn der laufenden Schicht, wenn ich

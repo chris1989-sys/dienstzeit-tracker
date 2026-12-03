@@ -261,6 +261,7 @@ object BackupSync {
                     autoEnded = entry.auto,
                     notifiedHalf = true,
                     notifiedLastHour = true,
+                    notifiedSecondBreak = true,
                     backupUid = uid,
                 )
             )

@@ -8,13 +8,19 @@ import android.os.Build
 import io.github.chris1989sys.dienstzeittracker.receiver.AlarmReceiver
 
 /**
- * System-Wecker für die drei festen Zeitpunkte einer Schicht (50 %, 420 Minuten, 10 Stunden).
+ * System-Wecker für die festen Zeitpunkte einer Schicht: 50 %, 420 Minuten, zweite Pause
+ * (8:45 Stunden) und automatisches Dienstende (10:45 Stunden nach Beginn).
  * Sie feuern auch bei gesperrtem Display und im Stromsparmodus und sind das Sicherheitsnetz,
  * falls der Hintergrund-Dienst gerade schläft.
  */
 object Alarms {
 
-    private val offsetsMs = longArrayOf(ShiftMath.HALF_MS, ShiftMath.LAST_HOUR_MS, ShiftMath.AUTO_END_MS)
+    private val offsetsMs = longArrayOf(
+        ShiftMath.HALF_MS,
+        ShiftMath.LAST_HOUR_MS,
+        ShiftMath.SECOND_BREAK_MS,
+        ShiftMath.AUTO_END_MS,
+    )
 
     fun schedule(context: Context, startMillis: Long) {
         val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return

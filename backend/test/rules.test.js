@@ -315,9 +315,10 @@ test('Status: nur gueltige Inhalte', async () => {
   const a = db('anna');
   const now = Date.now();
   await assertSucceeds(a.ref('status/anna').set({ state: 'onDuty', since: now - 9 * HOUR }));
+  await assertSucceeds(a.ref('status/anna').set({ state: 'onDuty', since: now - 10.5 * HOUR })); // endet erst nach 10:45 Std.
   await assertSucceeds(a.ref('status/anna').set({ state: 'onDuty', since: now + 5 * 60 * 1000 }));
   await assertFails(a.ref('status/anna').set({ state: 'onDuty', since: now + HOUR }));
-  await assertFails(a.ref('status/anna').set({ state: 'onDuty', since: now - 11 * HOUR }));
+  await assertFails(a.ref('status/anna').set({ state: 'onDuty', since: now - 11.1 * HOUR }));
   await assertFails(a.ref('status/anna').set({ state: 'frei', since: now }));
   await assertFails(a.ref('status/anna').set({ state: 'onDuty' }));
   await assertFails(a.ref('status/anna').set({ since: now }));
@@ -429,6 +430,7 @@ test('Laufender Dienst: Zeiten kommen vom Geraet und duerfen spaeter eintreffen'
   // offline begonnen, erst Stunden spaeter uebertragen
   await assertSucceeds(db('anna').ref('shift/anna').set(shiftAt(now - 3 * HOUR, { pannen: 2, updatedAt: now - 2 * HOUR })));
   await assertSucceeds(db('anna').ref('shift/anna').set(shiftAt(now - 10 * HOUR)));
+  await assertSucceeds(db('anna').ref('shift/anna').set(shiftAt(now - 10.7 * HOUR)));       // laeuft bis 10:45 Std.
   // leicht vorgehende Uhr wird geduldet
   await assertSucceeds(db('anna').ref('shift/anna').set(shiftAt(now + 10 * 60 * 1000)));
 });
@@ -437,7 +439,7 @@ test('Laufender Dienst: unsinnige Angaben werden abgelehnt', async () => {
   const now = Date.now();
   const bad = [
     shiftAt(now + HOUR),                                  // in der Zukunft
-    shiftAt(now - 11 * HOUR),                             // laengst automatisch beendet
+    shiftAt(now - 11.1 * HOUR),                           // laengst automatisch beendet
     shiftAt(now, { pannen: -1 }),
     shiftAt(now, { pannen: 1000 }),
     shiftAt(now, { pannen: 1.5 }),
@@ -495,7 +497,8 @@ test('Sicherung: unsinnige Eintraege werden abgelehnt', async () => {
   await assertFails(ref('heute').set(entry(start)));                          // Schluessel keine Zeit
   await assertFails(ref('123').set(entry(start)));
   await assertFails(ref(start).set({ start, end: start - 1, pannen: 0 }));    // Ende vor Beginn
-  await assertFails(ref(start).set(entry(start, 10.5)));                      // laenger als 10 Stunden
+  await assertFails(ref(start).set(entry(start, 10.76)));                     // laenger als 10:45 Stunden
+  await assertFails(ref(start).set(entry(start, 11)));
   await assertFails(ref(start).set(entry(start, 8, { pannen: -1 })));
   await assertFails(ref(start).set(entry(start, 8, { pannen: 2.5 })));
   await assertFails(ref(start).set(entry(start, 8, { auto: 'ja' })));
@@ -504,6 +507,8 @@ test('Sicherung: unsinnige Eintraege werden abgelehnt', async () => {
   await assertFails(ref(start).set({ end: start + HOUR, pannen: 0 }));        // ohne Beginn
   const soon = Date.now() - HOUR;
   await assertFails(ref(soon).set(entry(soon, 3)));                           // Ende liegt in der Zukunft
-  await assertSucceeds(ref(start).set(entry(start, 10, { auto: true })));     // genau 10 Stunden
+  await assertSucceeds(ref(start).set(entry(start, 10, { auto: true })));     // 10 Stunden (so beendeten aeltere Versionen)
+  await assertSucceeds(ref(start).set(entry(start, 10.5)));
+  await assertSucceeds(ref(start).set(entry(start, 10.75, { auto: true })));  // genau 10:45 Stunden
   await assertSucceeds(ref(start).set(entry(start, 0)));                      // sofort wieder beendet
 });

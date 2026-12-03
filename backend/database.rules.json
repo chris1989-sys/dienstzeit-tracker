@@ -67,7 +67,9 @@
     /*
      * Dienststatus. Der Eintrag existiert nur, solange der Nutzer im Dienst UND fuer Freunde
      * sichtbar ist. Schreiben: nur der Nutzer selbst. Lesen: er selbst und bestaetigte Freunde.
-     * "since" = Dienstbeginn (ms seit 1970), hoechstens 10 Stunden alt (+ 15 Min Uhren-Toleranz).
+     * "since" = Dienstbeginn (ms seit 1970). Ein Dienst endet spaetestens 10:45 Stunden nach
+     * Beginn (10 Stunden Arbeitszeit + 45 Minuten Pause) - aelter darf der Eintrag nicht sein
+     * (+ 15 Min Uhren-Toleranz).
      */
     "status": {
       "$uid": {
@@ -75,7 +77,7 @@
         ".write": "auth != null && auth.uid === $uid",
         ".validate": "newData.hasChildren(['state', 'since'])",
         "state": { ".validate": "newData.val() === 'onDuty'" },
-        "since": { ".validate": "newData.isNumber() && newData.val() <= now + 900000 && newData.val() > now - 36900000" },
+        "since": { ".validate": "newData.isNumber() && newData.val() <= now + 900000 && newData.val() > now - 39600000" },
         "$other": { ".validate": false }
       }
     },
@@ -127,7 +129,7 @@
         ".read": "auth != null && auth.uid === $uid",
         ".write": "auth != null && auth.uid === $uid",
         ".validate": "newData.hasChildren(['start', 'pannen', 'updatedAt'])",
-        "start": { ".validate": "newData.isNumber() && newData.val() <= now + 900000 && newData.val() > now - 36900000" },
+        "start": { ".validate": "newData.isNumber() && newData.val() <= now + 900000 && newData.val() > now - 39600000" },
         "pannen": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999 && newData.val() % 1 === 0" },
         "updatedAt": { ".validate": "newData.isNumber() && newData.val() >= newData.parent().child('start').val() && newData.val() <= now + 900000" },
         "$other": { ".validate": false }
@@ -137,7 +139,8 @@
     /*
      * Sicherung der abgeschlossenen Schichten (Android-App und Web-App). Schluessel = Dienstbeginn
      * (Millisekunden seit 1970, 13 Ziffern). Lesen und Schreiben: ausschliesslich der Nutzer selbst,
-     * ohne Ausnahme - auch bestaetigte Freunde sehen davon nichts.
+     * ohne Ausnahme - auch bestaetigte Freunde sehen davon nichts. Eine Schicht dauert hoechstens
+     * 10:45 Stunden (10 Stunden Arbeitszeit + 45 Minuten Pause, dann endet sie automatisch).
      */
     "history": {
       "$uid": {
@@ -146,7 +149,7 @@
         "$start": {
           ".validate": "$start.matches(/^[0-9]{13}$/) && newData.hasChildren(['start', 'end', 'pannen'])",
           "start": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() % 1 === 0" },
-          "end": { ".validate": "newData.isNumber() && newData.val() >= newData.parent().child('start').val() && newData.val() <= newData.parent().child('start').val() + 36000000 && newData.val() <= now + 900000" },
+          "end": { ".validate": "newData.isNumber() && newData.val() >= newData.parent().child('start').val() && newData.val() <= newData.parent().child('start').val() + 38700000 && newData.val() <= now + 900000" },
           "pannen": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999 && newData.val() % 1 === 0" },
           "auto": { ".validate": "newData.isBoolean()" },
           "$other": { ".validate": false }

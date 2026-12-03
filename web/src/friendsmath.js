@@ -1,6 +1,6 @@
 // Reine Regeln der Funktion „Freunde im Dienst“ – ohne Browser und ohne Firebase, damit sie
 // testbar sind. Dieselben Regeln wie in der Android-App (friends/FriendsMath.kt).
-import { isRunning } from './shiftmath.js';
+import { isRunning, formatTime, formatDuration, TARGET_MS, MINUTE_MS } from './shiftmath.js';
 
 export const NAME_MAX = 30;
 
@@ -43,6 +43,31 @@ export function isValidName(name) {
 /** Ist jemand mit Dienstbeginn `since` jetzt im Dienst? */
 export function isOnDuty(since, now) {
   return isRunning(since, now);
+}
+
+/**
+ * Ausblick zu einem Freund im Dienst: wann er voraussichtlich Feierabend hat (100 % = 8 Stunden
+ * nach Dienstbeginn, die Pause ist darin enthalten) und wie lange das noch dauert – danach, seit
+ * wann er Überstunden macht. Gerechnet wird in ganzen Minuten der Uhr, damit die Restzeit zu den
+ * angezeigten Uhrzeiten passt.
+ */
+export function dutyOutlook(since, now) {
+  const end = since + TARGET_MS;
+  const minutes = Math.floor(end / MINUTE_MS) - Math.floor(now / MINUTE_MS);
+  return minutes > 0 ? { end, overtime: false, minutes } : { end, overtime: true, minutes: -minutes };
+}
+
+const NBSP = '\u00a0';
+
+/** „Voraussichtlich bis 14:10 Uhr (noch 3:20 Std.)“ bzw. „Überstunden seit 14:10 Uhr (bisher 0:25 Std.)“ */
+export function dutyOutlookText(since, now) {
+  const outlook = dutyOutlook(since, now);
+  // Geschützte Leerzeichen: Auf schmalen Anzeigen bricht die Zeile nur vor der Klammer um.
+  const time = formatTime(outlook.end) + NBSP + 'Uhr';
+  const duration = formatDuration(outlook.minutes * MINUTE_MS) + NBSP + 'Std.';
+  return outlook.overtime
+    ? 'Überstunden seit ' + time + ' (bisher' + NBSP + duration + ')'
+    : 'Voraussichtlich bis ' + time + ' (noch' + NBSP + duration + ')';
 }
 
 /**

@@ -39,6 +39,9 @@ const RECENT_LOGIN_MS = 4 * 60_000;
 const PENDING_HINT_MS = 2_500;
 const HIDDEN_DISCONNECT_MS = 30_000;
 
+/** Meldet dem Auffangnetz (static/assets/alt.js), ob die App gestartet ist. */
+const boot = window.__dzBoot || { state: '', fail() {} };
+
 const store = new Store(window.localStorage);
 const sync = new Sync({
   store,
@@ -130,11 +133,19 @@ function ask({ title, text = '', ok = 'OK', cancel = 'Abbrechen', input = null, 
     $('dialogOk').textContent = ok;
     $('dialogCancel').textContent = cancel;
     show('dialogCancel', cancel !== null);
+    // iPhones vor iOS 15.4 kennen <dialog> nicht: Dort zeigt und verbirgt die App das Fenster selbst.
+    const native = typeof dialog.showModal === 'function';
     const finish = (value) => {
       dialog.onclose = null;
       $('dialogOk').onclick = null;
       $('dialogCancel').onclick = null;
-      if (dialog.open) dialog.close();
+      if (native) {
+        if (dialog.open) dialog.close();
+      } else {
+        dialog.removeAttribute('open');
+        dialog.classList.remove('plain');
+        show('dialogShade', false);
+      }
       resolve(value);
     };
     $('dialogCancel').onclick = () => finish(null);
@@ -151,8 +162,13 @@ function ask({ title, text = '', ok = 'OK', cancel = 'Abbrechen', input = null, 
       return finish(value);
     };
     dialog.onclose = () => finish(null);
-    if (typeof dialog.showModal === 'function') dialog.showModal();
-    else dialog.setAttribute('open', '');
+    if (native) {
+      dialog.showModal();
+    } else {
+      show('dialogShade', true);
+      dialog.classList.add('plain');
+      dialog.setAttribute('open', '');
+    }
     if (input) $('dialogInput').focus();
   });
 }
@@ -195,6 +211,7 @@ function showView(view) {
   document.title = view === 'home' ? 'Dienstzeit Tracker' : VIEWS[view].title + ' – Dienstzeit Tracker';
   show('backButton', view !== 'home');
   show('helpButton', view === 'home');
+  show('friendsBarButton', view === 'home');
   window.scrollTo(0, 0);
   render();
 }
@@ -214,6 +231,7 @@ function scheduleRender() {
 function render() {
   const now = Date.now();
   renderHints(now);
+  renderRequestBadge();
   if (ui.view === 'home') renderHome(now);
   else if (ui.view === 'history') renderHistory();
   else if (ui.view === 'friends') renderFriends(now);
@@ -236,6 +254,16 @@ function renderHints(now) {
   $('syncHint').classList.toggle('warn', denied);
   setText('syncHintText', denied ? TEXT.syncDenied : TEXT.syncPending);
   show('updateHint', ui.updateReady);
+}
+
+/** Rote Zahl am Freunde-Symbol oben rechts: so viele Freundschaftsanfragen warten auf eine Antwort. */
+function renderRequestBadge() {
+  const count = ui.user && store.accountComplete() ? ui.incoming.length : 0;
+  show('friendsBadge', count > 0);
+  setText('friendsBadge', count > 99 ? '99+' : String(count));
+  const label = count === 0 ? 'Freunde im Dienst'
+    : 'Freunde im Dienst – ' + (count === 1 ? '1 offene Freundschaftsanfrage' : count + ' offene Freundschaftsanfragen');
+  if ($('friendsBarButton').getAttribute('aria-label') !== label) $('friendsBarButton').setAttribute('aria-label', label);
 }
 
 function renderHome(now) {
@@ -339,7 +367,7 @@ function renderHistory() {
       el('p', { class: 'line', text: M.formatTime(entry.start) + ' – ' + M.formatTime(entry.end) + ' Uhr' + (sameDay ? '' : ' (Folgetag)') }),
       el('p', { class: 'line', text: 'Dauer: ' + M.formatDuration(duration) + ' Std. (' + M.percent(duration) + ' %)' }),
       el('p', { class: 'line', text: 'Pannen: ' + entry.pannen }),
-      entry.auto ? el('p', { class: 'line', text: 'Automatisch nach 10 Stunden beendet' }) : null,
+      entry.auto ? el('p', { class: 'line', text: 'Automatisch beendet' }) : null,
       ui.user && entry.dirty ? el('span', { class: 'badge', text: 'wartet auf Sicherung' }) : null,
     ]);
   }));
@@ -408,7 +436,12 @@ function renderFriends(now) {
   // Freunde
   const friends = ui.friends === null ? [] : FM.sortForDisplay(ui.friends, now);
   show('friendsEmpty', ui.friends !== null && friends.length === 0);
-  renderList('friendsList', friends.map((friend) => ({ ...friend, onDuty: FM.isOnDuty(friend.since, now) })), (friend) => {
+  const shown = friends.map((friend) => {
+    const onDuty = FM.isOnDuty(friend.since, now);
+    // Der Ausblick gehört zum Schlüssel der Liste: So wird sie jede Minute neu aufgebaut.
+    return { ...friend, onDuty, outlook: onDuty ? FM.dutyOutlookText(friend.since, now) : '' };
+  });
+  renderList('friendsList', shown, (friend) => {
     const name = friend.name || 'Unbekannt';
     return el('li', {}, [
       el('div', { class: 'item-row' }, [
@@ -418,6 +451,7 @@ function renderFriends(now) {
             class: friend.onDuty ? 'line on-duty' : 'line',
             text: friend.onDuty ? 'Im Dienst seit ' + M.formatTime(friend.since) + ' Uhr' : 'Nicht im Dienst',
           }),
+          friend.onDuty ? el('p', { class: 'line', text: friend.outlook }) : null,
         ]),
         el('button', { class: 'text-button', type: 'button', text: 'Entfernen', 'aria-label': 'Freund entfernen: ' + name, onclick: () => confirmRemove(friend.uid, name) }),
       ]),
@@ -546,6 +580,8 @@ function onPannen(delta) {
   render();
 }
 
+const AUTO_END_TEXT = 'Nach 10 Stunden Arbeitszeit (10:45 Std. seit Dienstbeginn, mit Pausen) wurde das Dienstende automatisch gespeichert.';
+
 async function localNote(title, body, tag, url) {
   if (!(await push.showLocal(title, body, tag, url))) toast(title + ' – ' + body, { ms: 8000 });
 }
@@ -554,12 +590,13 @@ function onTick() {
   const now = Date.now();
   const result = store.tick(now);
   if (result.autoEnded) {
-    localNote('Dienst automatisch beendet', 'Nach 10 Stunden wurde das Dienstende automatisch gespeichert.', 'dienst-' + result.autoEnded.start + '-ende', '/#historie');
+    localNote('Dienst automatisch beendet', AUTO_END_TEXT, 'dienst-' + result.autoEnded.start + '-ende', '/#historie');
     sync.request();
   }
   const shift = store.state.shift;
   if (shift && result.half) localNote('Halbzeit', 'Die Hälfte hast du geschafft, weiter so.', 'dienst-' + shift.start + '-halb', '/');
   if (shift && result.lastHour) localNote('Fast geschafft', 'Nur noch 1 Stunde, gleich ist Feierabend.', 'dienst-' + shift.start + '-stunde', '/');
+  if (shift && result.secondBreak) localNote('2. Pause', 'Achte auf deine 2. Pause vor der 9. Stunde.', 'dienst-' + shift.start + '-pause', '/');
   render();
 }
 
@@ -939,6 +976,7 @@ function bind() {
   $('historyButton').addEventListener('click', () => navigate('history'));
   $('accountButton').addEventListener('click', () => navigate('account'));
   $('friendsButton').addEventListener('click', () => navigate('friends'));
+  $('friendsBarButton').addEventListener('click', () => navigate('friends'));
   $('friendsAccount').addEventListener('click', () => navigate('account'));
   $('shiftButton').addEventListener('click', onShiftButton);
   $('pannenMinus').addEventListener('click', () => onPannen(-1));
@@ -1024,11 +1062,13 @@ function registerServiceWorker() {
 }
 
 async function start() {
+  if (boot.state === 'zu-alt') return; // Der Browser ist zu alt – alt.js zeigt schon den Hinweis.
   // Eine Adresse für alle: Der Speicher des Browsers gilt je Adresse.
   if (location.hostname.endsWith('.firebaseapp.com')) {
     location.replace('https://' + location.hostname.replace('.firebaseapp.com', '.web.app') + '/');
     return;
   }
+  boot.state = 'startet';
   bind();
   registerServiceWorker();
   store.subscribe(scheduleRender);
@@ -1051,6 +1091,7 @@ async function start() {
   onTick();
   setInterval(onTick, 1000);
   onUser(onUserChanged);
+  boot.state = 'laeuft';
 
   if (loginError) showLoginError(loginError);
   if (loginResult && loginResult.purpose === 'delete') {
@@ -1061,7 +1102,11 @@ async function start() {
 
 if (DEV) {
   // Zugriff für die automatischen Tests des Test-Baus.
-  window.__dz = { store, sync, ui, auth, devSignIn, push, render };
+  window.__dz = { store, sync, ui, auth, devSignIn, push, render, ask };
 }
 
-start();
+start().catch((error) => {
+  console.error(error);
+  // Schon beim Start gescheitert: Statt toter Schaltflächen erscheint der Hinweis aus alt.js.
+  if (boot.state !== 'laeuft') boot.fail();
+});

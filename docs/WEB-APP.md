@@ -18,15 +18,20 @@ anmeldet, hat dieselben Freunde und dieselbe Historie.
 4. Benachrichtigungen einschalten (Seite „Freunde“). Apple lässt sie nur für Web-Apps auf dem
    Home-Bildschirm zu (ab iOS 16.4), nicht im Safari-Reiter.
 
+**Voraussetzung:** iOS 15 oder neuer – also iPhone 6s und neuer. Ältere Geräte (iPhone 5s und 6
+bleiben bei iOS 12 stehen) können das Programm der App nicht ausführen. Sie zeigen statt toter
+Schaltflächen den Hinweis „Dieses Gerät ist für die Web-App zu alt“ (Abschnitt 9).
+
 ## 2. Was sie kann
 
 | Bereich | Verhalten |
 | --- | --- |
-| Tracker | Dienstbeginn/Dienstende, Prozent von 480 Minuten (über 100 % läuft weiter), Pannen-Zähler mit + und − (bei jedem Dienstbeginn wieder 0), automatisches Dienstende nach 10 Stunden, „Rückgängig“ nach einem Dienstende. Die Prozentanzeige rechnet der Browser laufend aus dem gespeicherten Dienstbeginn. |
+| Tracker | Dienstbeginn/Dienstende, Prozent von 480 Minuten (über 100 % läuft weiter), Pannen-Zähler mit + und − (bei jedem Dienstbeginn wieder 0), automatisches Dienstende 10:45 Stunden nach Dienstbeginn (10 Stunden Arbeitszeit plus 45 Minuten Pause), „Rückgängig“ nach einem Dienstende. Die Prozentanzeige rechnet der Browser laufend aus dem gespeicherten Dienstbeginn. |
 | Historie | Alle abgeschlossenen Schichten mit Datum, Beginn, Ende, Dauer und Pannen. |
 | Ohne Anmeldung | Der Tracker arbeitet nur im Speicher des Browsers. Es wird keine Verbindung zur Datenbank aufgebaut. |
 | Mit Anmeldung | Der laufende Dienst und die Historie liegen zusätzlich im Konto (`/shift`, `/history`), dazu „Freunde im Dienst“ wie in der Android-App. |
-| Hinweise | Bei 50 %, eine Stunde vor Schluss und beim automatischen Dienstende. Ist die Seite offen, zeigt sie den Hinweis selbst; ist sie zu, kommt er als Push-Nachricht vom Push-Dienst (Abschnitt 6). |
+| Freunde | Wie in der Android-App. Zu Freunden im Dienst stehen das voraussichtliche Dienstende (8 Stunden nach Beginn) und die Restzeit, danach die Überstunden. Offene Freundschaftsanfragen zeigt eine rote Zahl am Freunde-Symbol in der Kopfzeile. |
+| Hinweise | Bei 50 %, eine Stunde vor Schluss, 8:45 Stunden nach Dienstbeginn („Achte auf deine 2. Pause vor der 9. Stunde.“) und beim automatischen Dienstende. Ist die Seite offen, zeigt sie den Hinweis selbst; ist sie zu, kommt er als Push-Nachricht vom Push-Dienst (Abschnitt 6). |
 
 ## 3. Aufbau
 
@@ -111,9 +116,10 @@ werden die Nachrichten vom Service Worker – ohne Firebase-Code, die Nachricht 
 | „… ist im Dienst“ | Ein bestätigter Freund beginnt sichtbar seinen Dienst. |
 | „Die Hälfte hast du geschafft“ | 50 % des eigenen Dienstes |
 | „Nur noch 1 Stunde“ | 420 Minuten |
-| „Dienst automatisch beendet“ | 10 Stunden; der Push-Dienst trägt das Dienstende dabei auch gleich ein. |
+| „2. Pause“ | 525 Minuten (8:45 Stunden nach Dienstbeginn); wer die Schwelle verpasst, bekommt den Hinweis nur bis 570 Minuten nachgereicht. |
+| „Dienst automatisch beendet“ | 645 Minuten (10:45 Stunden nach Dienstbeginn); der Push-Dienst trägt das Dienstende dabei auch gleich ein. |
 
-Ein Browser kann sich bei geschlossener Seite nicht selbst wecken. Die drei Hinweise zum
+Ein Browser kann sich bei geschlossener Seite nicht selbst wecken. Die Hinweise zum
 eigenen Dienst schickt deshalb der Push-Dienst (`backend/push-relay`): Er prüft die laufenden
 Dienste unter `/shift` alle 15 Sekunden. Anders als bei Android muss ein Browser **jede**
 Push-Nachricht anzeigen; ob „nur wenn ich selbst im Dienst bin“ zutrifft, entscheidet für
@@ -168,6 +174,15 @@ der eigenen Adresse, Verbindungen nur zu Google/Firebase) stehen in `web/firebas
   ausgenommen, bei knappem Speicher kann iOS aber auch dort löschen. Dann ist man abgemeldet,
   und was noch nicht übertragen war, ist weg. Alles Übertragene kommt nach der Anmeldung aus
   dem Konto zurück. Deshalb: zum Home-Bildschirm hinzufügen und anmelden.
+- **Ältere Geräte.** Gebaut ist die App für Safari ab Version 15 (iOS 15) und aktuelle
+  Ausgaben von Chrome, Edge und Firefox. Ein Browser, der das Programm nicht lesen kann
+  (zum Beispiel iOS 12), würde nur tote Schaltflächen zeigen. Deshalb lädt die Seite vor der
+  App die kleine Datei `assets/alt.js` in alter Schreibweise: Sie prüft, ob die benötigten
+  Funktionen vorhanden sind, und zeigt sonst „Dieses Gerät ist für die Web-App zu alt“ samt
+  erkannter iOS-Version. Startet die App aus einem anderen Grund nicht innerhalb von drei
+  Sekunden, erscheint „Die App konnte nicht starten“ mit „Neu laden“. Rückfragen und Eingaben
+  benutzen `<dialog>`; wo es das noch nicht gibt (Safari vor 15.4), zeigt die App dasselbe
+  Fenster mit eigenen Mitteln.
 - **Keine Dauerbenachrichtigung** mit laufendem Balken wie unter Android.
 - **Hinweise kommen bei geschlossener Seite über das Netz** und können sich verspäten; die
   Android-App löst sie auf dem Handy aus und ist darin genauer.

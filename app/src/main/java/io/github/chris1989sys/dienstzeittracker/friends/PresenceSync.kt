@@ -42,7 +42,7 @@ import java.util.concurrent.TimeUnit
  * in den Einstellungen). Der Abgleich rechnet daraus jedes Mal neu aus, was gelten soll – deshalb
  * darf er beliebig oft und in beliebiger Reihenfolge laufen.
  *
- * Ausgelöst wird er bei Dienstbeginn, Dienstende (auch automatisch nach 10 Stunden), "Rückgängig",
+ * Ausgelöst wird er bei Dienstbeginn, Dienstende (auch dem automatischen), "Rückgängig",
  * beim Umlegen des Schalters und beim Öffnen der App: einmal sofort und zusätzlich als Auftrag
  * an Androids WorkManager, der es nachholt, sobald wieder Internet da ist.
  */

@@ -39,9 +39,10 @@ interface ShiftDao {
 
     @Query(
         "UPDATE shifts SET notifiedHalf = MAX(notifiedHalf, :half), " +
-            "notifiedLastHour = MAX(notifiedLastHour, :lastHour) WHERE id = :id"
+            "notifiedLastHour = MAX(notifiedLastHour, :lastHour), " +
+            "notifiedSecondBreak = MAX(notifiedSecondBreak, :secondBreak) WHERE id = :id"
     )
-    suspend fun markNotified(id: Long, half: Boolean, lastHour: Boolean)
+    suspend fun markNotified(id: Long, half: Boolean, lastHour: Boolean, secondBreak: Boolean)
 
     // ------------------------------------------------------------ Sicherung im Konto
 

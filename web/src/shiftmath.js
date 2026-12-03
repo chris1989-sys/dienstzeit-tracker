@@ -10,8 +10,15 @@ export const TARGET_MS = 480 * MINUTE_MS;
 export const HALF_MS = 240 * MINUTE_MS;
 /** Hinweis „Nur noch 1 Stunde“. */
 export const LAST_HOUR_MS = 420 * MINUTE_MS;
-/** Automatisches Dienstende nach 10 Stunden. */
-export const AUTO_END_MS = 600 * MINUTE_MS;
+/** Erinnerung an die zweite Pause: 8:45 Stunden nach Dienstbeginn. */
+export const SECOND_BREAK_MS = 525 * MINUTE_MS;
+/** Danach käme sie zu spät: 9 Stunden Arbeitszeit sind 9:30 Stunden nach Dienstbeginn erreicht. */
+export const SECOND_BREAK_UNTIL_MS = 570 * MINUTE_MS;
+/**
+ * Automatisches Dienstende nach 10 Stunden Arbeitszeit. Gezählt wird ab Dienstbeginn, also samt
+ * Pausen (30 Minuten bis 9 Stunden Arbeitszeit, 45 Minuten darüber): 10:00 + 0:45 = 10:45 Stunden.
+ */
+export const AUTO_END_MS = 645 * MINUTE_MS;
 /** Toleranz zwischen der Uhr des Geräts und der des Servers. */
 export const CLOCK_SKEW_MS = 15 * MINUTE_MS;
 export const PANNEN_MAX = 999;
@@ -45,24 +52,30 @@ export function formatDuration(ms) {
  * Entscheidet, was bei `elapsed` seit Dienstbeginn zu tun ist. „mark“ = Schwelle ist erreicht
  * und wird abgehakt, „send“ = der Hinweis wird auch wirklich gezeigt. Veraltete Hinweise (Seite
  * war lange zu) werden nur abgehakt: „Halbzeit“ nicht mehr ab 420 Minuten, „Nur noch 1 Stunde“
- * nicht mehr ab 100 %.
+ * nicht mehr ab 100 %, die zweite Pause nicht mehr ab 9:30 Stunden.
  */
-export function evaluate(elapsed, notifiedHalf, notifiedLastHour) {
+export function evaluate(elapsed, notifiedHalf, notifiedLastHour, notifiedSecondBreak = false) {
   if (elapsed >= AUTO_END_MS) {
-    return { autoEnd: true, markHalf: false, sendHalf: false, markLastHour: false, sendLastHour: false };
+    return {
+      autoEnd: true, markHalf: false, sendHalf: false, markLastHour: false, sendLastHour: false,
+      markSecondBreak: false, sendSecondBreak: false,
+    };
   }
   const markHalf = !notifiedHalf && elapsed >= HALF_MS;
   const markLastHour = !notifiedLastHour && elapsed >= LAST_HOUR_MS;
+  const markSecondBreak = !notifiedSecondBreak && elapsed >= SECOND_BREAK_MS;
   return {
     autoEnd: false,
     markHalf,
     sendHalf: markHalf && elapsed < LAST_HOUR_MS,
     markLastHour,
     sendLastHour: markLastHour && elapsed < TARGET_MS,
+    markSecondBreak,
+    sendSecondBreak: markSecondBreak && elapsed < SECOND_BREAK_UNTIL_MS,
   };
 }
 
-/** Läuft ein Dienst mit Beginn `start` jetzt noch? (Nach 10 Stunden gilt er als beendet.) */
+/** Läuft ein Dienst mit Beginn `start` jetzt noch? (10:45 Stunden nach Beginn gilt er als beendet.) */
 export function isRunning(start, now) {
   return typeof start === 'number' && start > now - AUTO_END_MS && start <= now + CLOCK_SKEW_MS;
 }

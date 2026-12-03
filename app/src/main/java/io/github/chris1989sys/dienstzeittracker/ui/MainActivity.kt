@@ -16,6 +16,9 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.badge.BadgeDrawable
+import com.google.android.material.badge.BadgeUtils
+import com.google.android.material.badge.ExperimentalBadgeUtils
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
@@ -44,6 +47,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -68,6 +73,7 @@ class MainActivity : AppCompatActivity() {
     private var friendsList: List<Friend>? = null
     private var updatingFriendsSwitch = false
     private var backupNotice: AlertDialog? = null
+    private var requestBadge: BadgeDrawable? = null
 
     // Erster Start: erst Benachrichtigungen, direkt danach die Akku-Optimierung, dann ggf. Hersteller-Hinweis.
     private val notificationPermission =
@@ -348,6 +354,7 @@ class MainActivity : AppCompatActivity() {
                     Cloud.authState().collectLatest { uid ->
                         friendsList = null
                         friendsActive = uid != null && friendsPrefs.registered
+                        showRequestCount(0)
                         renderFriends()
                         if (uid == null) {
                             PresenceSync.dropStrayRegistration(applicationContext)
@@ -379,7 +386,8 @@ class MainActivity : AppCompatActivity() {
                                         renderFriends()
                                     }
                                 }
-                                // Ein Dienst läuft nach 10 Stunden ab, auch ohne neue Daten.
+                                launch { observeRequests(uid) }
+                                // Ein Dienst läuft irgendwann ab, auch ohne neue Daten.
                                 while (true) {
                                     delay(30_000)
                                     renderFriends()
@@ -397,6 +405,49 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * Offene Freundschaftsanfragen an mich: Ihre Zahl steht rot am Freunde-Symbol oben rechts.
+     * Die Anfragen hängen am eigenen Freundescode, deshalb wird zuerst das Konto beobachtet.
+     */
+    private suspend fun observeRequests(uid: String) {
+        val friends = FriendsRepository()
+        try {
+            friends.observeAccount(uid)
+                .map { account -> account.code.takeIf { account.complete } }
+                .distinctUntilChanged()
+                .collectLatest { code ->
+                    if (code == null) {
+                        showRequestCount(0)
+                    } else {
+                        friends.observeIncoming(code).collect { showRequestCount(it.size) }
+                    }
+                }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Die Zahl ist nur ein Hinweis – ohne sie funktioniert alles andere weiter.
+            Log.w("MainActivity", "Freundschaftsanfragen konnten nicht geladen werden", e)
+            showRequestCount(0)
+        }
+    }
+
+    @androidx.annotation.OptIn(ExperimentalBadgeUtils::class)
+    private fun showRequestCount(count: Int) {
+        val badge = requestBadge ?: run {
+            if (count <= 0) return
+            BadgeDrawable.create(this).also {
+                it.backgroundColor = ContextCompat.getColor(this, R.color.stop_red)
+                it.badgeTextColor = ContextCompat.getColor(this, R.color.on_stop_red)
+                it.setContentDescriptionQuantityStringsResource(R.plurals.friends_requests_badge)
+                requestBadge = it
+                // Hängt sich an das Symbol, sobald die Kopfzeile aufgebaut ist.
+                BadgeUtils.attachBadgeDrawable(it, binding.toolbar, R.id.action_friends)
+            }
+        }
+        if (count > 0) badge.number = count
+        badge.isVisible = count > 0
     }
 
     /** Übernimmt ein schon bestehendes Konto auf dieses Handy. false = keines da oder kein Netz. */

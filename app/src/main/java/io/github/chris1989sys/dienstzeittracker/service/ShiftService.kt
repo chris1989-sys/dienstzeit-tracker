@@ -64,7 +64,7 @@ class ShiftService : Service() {
                     return@collectLatest
                 }
                 while (true) {
-                    // tick() zeigt fällige Hinweise und beendet die Schicht nach 10 Stunden.
+                    // tick() zeigt fällige Hinweise und beendet die Schicht 10:45 Stunden nach Beginn.
                     val current = repository.tick() ?: break
                     lastShift = current
                     updateNotification(Notifications.ongoing(this@ShiftService, current))

@@ -30,6 +30,7 @@ import com.google.firebase.messaging.FirebaseMessaging
 import io.github.chris1989sys.dienstzeittracker.R
 import io.github.chris1989sys.dienstzeittracker.backup.BackupSync
 import io.github.chris1989sys.dienstzeittracker.core.Notifications
+import io.github.chris1989sys.dienstzeittracker.core.ShiftMath
 import io.github.chris1989sys.dienstzeittracker.databinding.ActivityFriendsBinding
 import io.github.chris1989sys.dienstzeittracker.databinding.DialogNameBinding
 import io.github.chris1989sys.dienstzeittracker.databinding.ItemFriendBinding
@@ -236,9 +237,12 @@ class FriendsActivity : AppCompatActivity() {
                                 }
                             }
                             launch {
-                                // Ein Dienst läuft nach 10 Stunden ab, auch ohne neue Daten.
+                                // Restzeit der Freunde im Dienst läuft weiter, und ein Dienst läuft
+                                // irgendwann ab – beides auch ohne neue Daten.
                                 while (true) {
-                                    delay(REFRESH_MS)
+                                    // Zur vollen Minute neu zeichnen: Dann springt die Restzeit pünktlich um.
+                                    val untilMinute = ShiftMath.MINUTE_MS - System.currentTimeMillis() % ShiftMath.MINUTE_MS
+                                    delay(minOf(REFRESH_MS, untilMinute + 250))
                                     render()
                                 }
                             }
@@ -401,14 +405,18 @@ class FriendsActivity : AppCompatActivity() {
         val list = friends
         binding.friendsEmpty.isVisible = list != null && list.isEmpty()
         val sorted = FriendsMath.sortForDisplay(list.orEmpty(), now, { it.since }, { it.name })
-        val key = sorted.map { Triple(it.uid, it.name, it.since?.takeIf { since -> FriendsMath.isOnDuty(since, now) }) }
+        val rows = sorted.map { friend ->
+            val since = friend.since?.takeIf { FriendsMath.isOnDuty(it, now) }
+            Triple(friend, since, since?.let { outlookText(it, now) })
+        }
+        // Der Ausblick gehört zum Schlüssel: So wird die Liste jede Minute neu aufgebaut.
+        val key = rows.map { (friend, since, outlook) -> listOf(friend.uid, friend.name, since, outlook) }
         if (key == shownFriends) return
         shownFriends = key
         binding.friendsList.removeAllViews()
         val onDutyColor = ContextCompat.getColor(this, R.color.progress_normal)
         val offDutyColor = MaterialColors.getColor(binding.friendsList, com.google.android.material.R.attr.colorOutlineVariant)
-        for (friend in sorted) {
-            val since = friend.since?.takeIf { FriendsMath.isOnDuty(it, now) }
+        for ((friend, since, outlook) in rows) {
             val name = friend.name ?: getString(R.string.friends_unknown_name)
             val row = ItemFriendBinding.inflate(layoutInflater, binding.friendsList, false)
             row.nameText.text = name
@@ -417,10 +425,22 @@ class FriendsActivity : AppCompatActivity() {
             } else {
                 getString(R.string.friends_status_off_duty)
             }
+            row.outlookText.isVisible = outlook != null
+            row.outlookText.text = outlook
             row.dot.backgroundTintList = ColorStateList.valueOf(if (since != null) onDutyColor else offDutyColor)
             row.removeButton.setOnClickListener { confirmRemove(friend.uid, name) }
             binding.friendsList.addView(row.root)
         }
+    }
+
+    /** „Voraussichtlich bis 14:10 Uhr (noch 3:20 Std.)“ bzw. „Überstunden seit 14:10 Uhr (bisher 0:25 Std.)“ */
+    private fun outlookText(since: Long, now: Long): String {
+        val outlook = FriendsMath.dutyOutlook(since, now)
+        return getString(
+            if (outlook.overtime) R.string.friends_outlook_overtime else R.string.friends_outlook_until,
+            ShiftFormat.time(outlook.endMillis),
+            ShiftMath.formatDuration(outlook.minutes * ShiftMath.MINUTE_MS),
+        )
     }
 
     private fun renderOutgoing(current: Account) {

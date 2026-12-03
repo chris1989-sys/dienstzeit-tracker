@@ -19,22 +19,30 @@
  *
  * 2. Hinweise zum eigenen Dienst fuer Nutzer der Web-App: Ein Browser kann sich nicht selbst
  *    wecken, wenn die Seite geschlossen ist. Deshalb prueft der Dienst die laufenden Dienste
- *    unter /shift regelmaessig und schickt bei 50 % ("Halbzeit"), eine Stunde vor Schluss und
- *    beim automatischen Dienstende nach 10 Stunden eine Nachricht an die Web-Geraete des
- *    Nutzers. Das automatische Dienstende traegt er dabei auch gleich in die Datenbank ein.
+ *    unter /shift regelmaessig und schickt bei 50 % ("Halbzeit"), eine Stunde vor Schluss,
+ *    8:45 Stunden nach Dienstbeginn (Erinnerung an die zweite Pause) und beim automatischen
+ *    Dienstende eine Nachricht an die Web-Geraete des Nutzers. Das automatische Dienstende
+ *    traegt er dabei auch gleich in die Datenbank ein.
  *    (Die Android-App erledigt das alles selbst auf dem Handy.)
  */
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
-/** Ein Dienst endet spaetestens nach 10 Stunden von selbst. */
-const DUTY_MAX_MS = 10 * HOUR;
+/**
+ * Ein Dienst endet spaetestens nach 10 Stunden Arbeitszeit von selbst. Gezaehlt wird ab
+ * Dienstbeginn, also samt Pausen: 10 Stunden + 45 Minuten Pause = 10:45 Stunden.
+ */
+const DUTY_MAX_MS = 10 * HOUR + 45 * MINUTE;
 /** 100 % = 8 Stunden. */
 const SHIFT_TARGET_MS = 8 * HOUR;
 /** Hinweis "Die Haelfte ist geschafft". */
 const SHIFT_HALF_MS = 4 * HOUR;
 /** Hinweis "Nur noch 1 Stunde". */
 const SHIFT_LAST_HOUR_MS = 7 * HOUR;
+/** Erinnerung an die zweite Pause: 8:45 Stunden nach Dienstbeginn. */
+const SHIFT_SECOND_BREAK_MS = 8 * HOUR + 45 * MINUTE;
+/** Danach kaeme sie zu spaet: 9 Stunden Arbeitszeit sind 9:30 Stunden nach Dienstbeginn erreicht. */
+const SHIFT_SECOND_BREAK_UNTIL_MS = 9 * HOUR + 30 * MINUTE;
 /** Uhren-Toleranz zwischen Handy und Server. */
 const CLOCK_SKEW_MS = 15 * MINUTE;
 /** So lange stellt Google eine Nachricht noch zu, wenn das Geraet gerade nicht erreichbar ist. */
@@ -88,20 +96,26 @@ function isShift(value) {
  * Android-App (ShiftMath.evaluate). "mark" = Schwelle ist erreicht und wird abgehakt,
  * "send" = der Hinweis wird auch wirklich verschickt. Veraltete Hinweise (Dienst war lange
  * nicht erreichbar) werden nur abgehakt: "Halbzeit" nicht mehr ab 7 Stunden, "nur noch
- * 1 Stunde" nicht mehr ab 100 %.
+ * 1 Stunde" nicht mehr ab 100 %, die zweite Pause nicht mehr ab 9:30 Stunden.
  */
-function evaluateShift(elapsedMs, notifiedHalf, notifiedLastHour) {
+function evaluateShift(elapsedMs, notifiedHalf, notifiedLastHour, notifiedSecondBreak = false) {
   if (elapsedMs >= DUTY_MAX_MS) {
-    return { autoEnd: true, markHalf: false, sendHalf: false, markLastHour: false, sendLastHour: false };
+    return {
+      autoEnd: true, markHalf: false, sendHalf: false, markLastHour: false, sendLastHour: false,
+      markSecondBreak: false, sendSecondBreak: false,
+    };
   }
   const markHalf = !notifiedHalf && elapsedMs >= SHIFT_HALF_MS;
   const markLastHour = !notifiedLastHour && elapsedMs >= SHIFT_LAST_HOUR_MS;
+  const markSecondBreak = !notifiedSecondBreak && elapsedMs >= SHIFT_SECOND_BREAK_MS;
   return {
     autoEnd: false,
     markHalf,
     sendHalf: markHalf && elapsedMs < SHIFT_LAST_HOUR_MS,
     markLastHour,
     sendLastHour: markLastHour && elapsedMs < SHIFT_TARGET_MS,
+    markSecondBreak,
+    sendSecondBreak: markSecondBreak && elapsedMs < SHIFT_SECOND_BREAK_UNTIL_MS,
   };
 }
 
@@ -137,7 +151,7 @@ function buildMessage(fid, entry, toUid, friendUid, friendName, since) {
 
 /**
  * Baut den Hinweis zum eigenen Dienst fuer ein Web-Geraet.
- * type: "shiftHalf" | "shiftLastHour" | "shiftAutoEnded".
+ * type: "shiftHalf" | "shiftLastHour" | "shiftSecondBreak" | "shiftAutoEnded".
  */
 function buildShiftMessage(fid, type, toUid, start) {
   return {
@@ -154,7 +168,7 @@ function createRelay({ db, messaging, log = console.log, now = Date.now }) {
   let shiftRef = null;
   /** Laufende Dienste der Web-Nutzer, wie sie gerade in der Datenbank stehen: uid -> Eintrag. */
   const shifts = new Map();
-  /** Zu welchem Dienst wurde was schon gemeldet: uid -> { start, half, lastHour }. */
+  /** Zu welchem Dienst wurde was schon gemeldet: uid -> { start, half, lastHour, secondBreak }. */
   const memos = new Map();
   const stats = { pushes: 0, duties: 0, deadDevices: 0, errors: 0, shiftHints: 0, autoEnded: 0 };
 
@@ -282,7 +296,7 @@ function createRelay({ db, messaging, log = console.log, now = Date.now }) {
   }
 
   /**
-   * Prueft einen laufenden Dienst: faellige Hinweise verschicken, nach 10 Stunden beenden.
+   * Prueft einen laufenden Dienst: faellige Hinweise verschicken, 10:45 Stunden nach Beginn beenden.
    * Darf beliebig oft aufgerufen werden.
    */
   async function checkShift(uid, value = shifts.get(uid)) {
@@ -292,24 +306,29 @@ function createRelay({ db, messaging, log = console.log, now = Date.now }) {
     if (elapsed < SHIFT_HALF_MS) return { sent: 0 };
 
     const memo = await memoFor(uid, value.start);
-    const tick = evaluateShift(elapsed, memo.half === true, memo.lastHour === true);
+    const tick = evaluateShift(elapsed, memo.half === true, memo.lastHour === true, memo.secondBreak === true);
     if (tick.autoEnd) return autoEnd(uid, value, elapsed);
-    if (!tick.markHalf && !tick.markLastHour) return { sent: 0 };
+    if (!tick.markHalf && !tick.markLastHour && !tick.markSecondBreak) return { sent: 0 };
 
     let sent = 0;
-    if (tick.sendHalf) sent += await notifyOwn(uid, 'shiftHalf', value.start);
-    if (tick.sendLastHour) sent += await notifyOwn(uid, 'shiftLastHour', value.start);
+    const hints = [];
+    if (tick.sendHalf) { sent += await notifyOwn(uid, 'shiftHalf', value.start); hints.push('Halbzeit'); }
+    if (tick.sendLastHour) { sent += await notifyOwn(uid, 'shiftLastHour', value.start); hints.push('noch 1 Stunde'); }
+    if (tick.sendSecondBreak) { sent += await notifyOwn(uid, 'shiftSecondBreak', value.start); hints.push('zweite Pause'); }
     // Erst nach dem Versand abhaken (wie oben): lieber nach einem Ausfall nachholen als verlieren.
-    const next = { start: value.start, half: memo.half === true || tick.markHalf, lastHour: memo.lastHour === true || tick.markLastHour };
+    const next = {
+      start: value.start,
+      half: memo.half === true || tick.markHalf,
+      lastHour: memo.lastHour === true || tick.markLastHour,
+      secondBreak: memo.secondBreak === true || tick.markSecondBreak,
+    };
     memos.set(uid, next);
     await db.ref('shiftPush/' + uid).set(next);
-    if (tick.sendHalf || tick.sendLastHour) {
-      log(`Hinweis zum Dienst (${tick.sendLastHour ? 'noch 1 Stunde' : 'Halbzeit'}): ${sent} Nachricht(en)`);
-    }
-    return { sent, half: tick.markHalf, lastHour: tick.markLastHour };
+    if (hints.length) log(`Hinweis zum Dienst (${hints.join(', ')}): ${sent} Nachricht(en)`);
+    return { sent, half: tick.markHalf, lastHour: tick.markLastHour, secondBreak: tick.markSecondBreak };
   }
 
-  /** Automatisches Dienstende nach 10 Stunden - samt Eintrag in die Sicherung der Schichten. */
+  /** Automatisches Dienstende (10:45 Stunden nach Beginn) - samt Eintrag in die Sicherung der Schichten. */
   async function autoEnd(uid, value, elapsed) {
     const ref = db.ref('shift/' + uid);
     // Nur beenden, wenn der Dienst noch genau so in der Datenbank steht: Der Nutzer koennte ihn
@@ -345,7 +364,7 @@ function createRelay({ db, messaging, log = console.log, now = Date.now }) {
     let sent = 0;
     if (elapsed < DUTY_MAX_MS + AUTO_END_NOTIFY_MAX_LATE_MS) sent = await notifyOwn(uid, 'shiftAutoEnded', value.start);
     stats.autoEnded += 1;
-    log(`Dienst nach 10 Stunden automatisch beendet: ${sent} Nachricht(en)`);
+    log(`Dienst automatisch beendet (10:45 Stunden nach Beginn): ${sent} Nachricht(en)`);
     return { sent, autoEnded: true };
   }
 
@@ -455,4 +474,5 @@ module.exports = {
   createRelay, buildMessage, buildShiftMessage, isValidStatus, isShift, evaluateShift,
   DUTY_MAX_MS, CLOCK_SKEW_MS, PUSH_TTL_MS, SHIFT_PUSH_TTL_MS, PUSH_STATE_KEEP_MS, MAX_DEVICES_PER_USER,
   SHIFT_HALF_MS, SHIFT_LAST_HOUR_MS, SHIFT_TARGET_MS, NEW_DEVICE_GRACE_MS, AUTO_END_NOTIFY_MAX_LATE_MS,
+  SHIFT_SECOND_BREAK_MS, SHIFT_SECOND_BREAK_UNTIL_MS,
 };

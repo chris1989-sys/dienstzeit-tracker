@@ -59,12 +59,33 @@ class FriendsMathTest {
     // ------------------------------------------------------------------ Status
 
     @Test
-    fun imDienstBisZehnStundenNachBeginn() {
+    fun imDienstBisZumAutomatischenDienstende() {
         assertTrue(FriendsMath.isOnDuty(now, now))
-        assertTrue(FriendsMath.isOnDuty(now - min(599), now))
-        assertFalse(FriendsMath.isOnDuty(now - min(600), now))
+        assertTrue(FriendsMath.isOnDuty(now - min(600), now))
+        assertTrue(FriendsMath.isOnDuty(now - min(644), now))
+        assertFalse(FriendsMath.isOnDuty(now - min(645), now))
         assertFalse(FriendsMath.isOnDuty(now - min(2000), now))
         assertFalse(FriendsMath.isOnDuty(null, now))
+    }
+
+    @Test
+    fun ausblickVoraussichtlichesEndeUndRestzeit() {
+        val since = 1_800_000_000_000L + 42_000L // 42 Sekunden nach einer vollen Minute
+        val end = since + min(480)
+        // 280 Minuten nach Dienstbeginn: noch 200 Minuten (3:20 Std.)
+        assertEquals(FriendsMath.Outlook(end, overtime = false, minutes = 200), FriendsMath.dutyOutlook(since, since - 42_000L + min(280)))
+        // Gerechnet wird mit den angezeigten Minuten: 59 Sekunden später gilt dieselbe Restzeit.
+        assertEquals(200L, FriendsMath.dutyOutlook(since, since - 42_000L + min(280) + 59_000L).minutes)
+        assertEquals(FriendsMath.Outlook(end, overtime = false, minutes = 480), FriendsMath.dutyOutlook(since, since))
+        assertEquals(FriendsMath.Outlook(end, overtime = false, minutes = 1), FriendsMath.dutyOutlook(since, end - min(1)))
+    }
+
+    @Test
+    fun ausblickNachDemVoraussichtlichenEndeSindEsUeberstunden() {
+        val since = 1_800_000_000_000L + 42_000L
+        val end = since + min(480)
+        assertEquals(FriendsMath.Outlook(end, overtime = true, minutes = 0), FriendsMath.dutyOutlook(since, end + 5_000L))
+        assertEquals(FriendsMath.Outlook(end, overtime = true, minutes = 85), FriendsMath.dutyOutlook(since, end + min(85)))
     }
 
     @Test
@@ -79,7 +100,7 @@ class FriendsMathTest {
         assertEquals(start, FriendsMath.desiredStatus(visible = true, activeShiftStart = start, now = now))
         assertNull(FriendsMath.desiredStatus(visible = false, activeShiftStart = start, now = now))
         assertNull(FriendsMath.desiredStatus(visible = true, activeShiftStart = null, now = now))
-        // Schicht läuft laut Datenbank noch, ist aber über 10 Stunden alt (Handy war aus).
+        // Schicht läuft laut Datenbank noch, ist aber längst abgelaufen (Handy war aus).
         assertNull(FriendsMath.desiredStatus(visible = true, activeShiftStart = now - min(700), now = now))
     }
 
@@ -116,7 +137,7 @@ class FriendsMathTest {
     @Test
     fun veralteteMeldungWirdNichtMehrGezeigt() {
         // Die Nachricht kommt erst an, nachdem der Dienst längst vorbei sein muss.
-        assertFalse(FriendsMath.shouldNotify(NotifyMode.ALWAYS, selfOnDuty = true, now - min(601), lastNotifiedSince = 0, now))
+        assertFalse(FriendsMath.shouldNotify(NotifyMode.ALWAYS, selfOnDuty = true, now - min(646), lastNotifiedSince = 0, now))
     }
 
     @Test
