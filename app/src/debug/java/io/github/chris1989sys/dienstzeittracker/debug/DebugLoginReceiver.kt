@@ -66,6 +66,13 @@ class DebugLoginReceiver : BroadcastReceiver() {
                         Log.i(TAG, "Test-Anmeldung: ${auth.currentUser?.uid}")
                     }
                     ACTION_STATE -> Log.i(TAG, "Angemeldet als: ${auth.currentUser?.uid}")
+                    ACTION_PUSH -> {
+                        // Push-Nachricht nachstellen (ohne Google): alle Zusätze (--es) sind ihre Daten.
+                        val extras = intent.extras
+                        val data = extras?.keySet()?.associateWith { extras.getString(it).orEmpty() }.orEmpty()
+                        io.github.chris1989sys.dienstzeittracker.friends.FriendPush.handle(context.applicationContext, data)
+                        Log.i(TAG, "Push nachgestellt: ${data["type"]}")
+                    }
                     ACTION_BACKEND -> {
                         val edit = context.getSharedPreferences(DebugBackend.PREFS, Context.MODE_PRIVATE).edit().clear()
                         for (key in DebugBackend.TEXT_KEYS) intent.getStringExtra(key)?.let { edit.putString(key, it) }
@@ -86,6 +93,7 @@ class DebugLoginReceiver : BroadcastReceiver() {
         const val TAG = "DebugLogin"
         const val ACTION_SIGN_IN = "io.github.chris1989sys.dienstzeittracker.debug.SIGN_IN"
         const val ACTION_STATE = "io.github.chris1989sys.dienstzeittracker.debug.STATE"
+        const val ACTION_PUSH = "io.github.chris1989sys.dienstzeittracker.debug.PUSH"
         const val ACTION_BACKEND = "io.github.chris1989sys.dienstzeittracker.debug.BACKEND"
     }
 }

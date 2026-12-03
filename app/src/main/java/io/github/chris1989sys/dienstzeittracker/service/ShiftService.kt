@@ -10,6 +10,7 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.util.Log
 import androidx.core.content.ContextCompat
 import io.github.chris1989sys.dienstzeittracker.core.Notifications
@@ -36,6 +37,7 @@ class ShiftService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val refresh = MutableStateFlow(0)
     private var lastShift: Shift? = null
+    private val power: PowerManager? by lazy { getSystemService(PowerManager::class.java) }
 
     /** Beim Einschalten des Displays sofort aktualisieren, statt bis zur nächsten Minute zu warten. */
     private val screenOnReceiver = object : BroadcastReceiver() {
@@ -67,7 +69,10 @@ class ShiftService : Service() {
                     // tick() zeigt fällige Hinweise und beendet die Schicht 10:45 Stunden nach Beginn.
                     val current = repository.tick() ?: break
                     lastShift = current
-                    updateNotification(Notifications.ongoing(this@ShiftService, current))
+                    // Bei ausgeschaltetem Display sieht niemand den Balken – dann nicht jede Minute neu
+                    // zeichnen (jedes Neuzeichnen weckt das System kurz). Beim Einschalten des Displays
+                    // zeichnet screenOnReceiver sofort neu.
+                    if (power?.isInteractive != false) updateNotification(Notifications.ongoing(this@ShiftService, current))
                     val elapsed = ShiftMath.elapsedMs(current.startMillis, System.currentTimeMillis())
                     // Bis zur nächsten vollen Minute der Schicht warten.
                     delay(ShiftMath.MINUTE_MS - (elapsed % ShiftMath.MINUTE_MS) + 200L)

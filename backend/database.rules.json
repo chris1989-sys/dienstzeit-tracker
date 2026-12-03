@@ -32,6 +32,7 @@
             ".validate": "$fid.length <= 64 && $fid.matches(/^[A-Za-z0-9_-]+$/) && newData.hasChildren(['platform'])",
             "platform": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
             "updatedAt": { ".validate": "newData.isNumber()" },
+            "v": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1 && newData.val() <= 99" },
             "$other": { ".validate": false }
           }
         },

@@ -64,6 +64,13 @@ const STATUS_SETTLE_MS = 2 * MINUTE;
  */
 const PANNEN_ARTEN = ['weiterfahrt', 'weiterfahrtBeschraenkt', 'keineAktion', 'selbstGeschleppt', 'fehlfahrt', 'abschleppenPhz', 'blSchutzbrief', 'batterien'];
 const MITGLIEDER_ARTEN = ['kind', 'basisEinzel', 'basisPartner', 'plusEinzel', 'plusPartner', 'premiumEinzel', 'premiumPartner', 'upgradePlus', 'upgradePremium'];
+/**
+ * Web-Geraete bekommen "ist nicht mehr im Dienst" erst, wenn ihre App diese Nachricht kennt (ab
+ * Version 1.7.3 tragen sie v: 2 ein). Aeltere Service Worker zeigen unbekannte Nachrichten nicht
+ * an - und Safari entzieht einer Seite, die Push-Nachrichten still verschluckt, die Erlaubnis.
+ * Android-Apps verwerfen unbekannte Nachrichten ohne Folgen.
+ */
+const OFF_DUTY_MIN_DEVICE_VERSION = 2;
 /** So lange stellt Google eine Nachricht noch zu, wenn das Geraet gerade nicht erreichbar ist. */
 const PUSH_TTL_MS = 2 * HOUR;
 /** Hinweise zum eigenen Dienst veralten schneller. */
@@ -194,6 +201,18 @@ function buildMessage(fid, entry, toUid, friendUid, friendName, since) {
 }
 
 /**
+ * Baut die Nachricht "Freund ist nicht mehr im Dienst" (Status verschwunden: Dienstende,
+ * unsichtbar geschaltet oder abgemeldet). since = gemeldeter Dienstbeginn, until = Zeitpunkt, zu
+ * dem der Status verschwand.
+ */
+function buildOffDutyMessage(fid, entry, toUid, friendUid, friendName, since, until) {
+  const message = buildMessage(fid, entry, toUid, friendUid, friendName, since);
+  message.data.type = 'friendOffDuty';
+  message.data.until = String(until);
+  return message;
+}
+
+/**
  * Baut den Hinweis zum eigenen Dienst fuer ein Web-Geraet.
  * type: "shiftHalf" | "shiftLastHour" | "shiftSecondBreak" | "shiftAutoEnded".
  */
@@ -214,9 +233,11 @@ function createRelay({ db, messaging, log = console.log, now = Date.now, statusS
   const shifts = new Map();
   /** Zu welchem Dienst wurde was schon gemeldet: uid -> { start, half, lastHour, secondBreak }. */
   const memos = new Map();
-  /** Wartende Meldungen eines Dienstbeginns: uid -> Zeitgeber (siehe STATUS_SETTLE_MS). */
+  /** Wartende Meldungen eines Dienstbeginns oder -endes: uid -> Zeitgeber (siehe STATUS_SETTLE_MS). */
   const statusTimers = new Map();
-  const stats = { pushes: 0, duties: 0, deadDevices: 0, errors: 0, shiftHints: 0, autoEnded: 0 };
+  /** Status, die der Dienst selbst aufraeumt (abgelaufen) - deren Verschwinden wird nicht gemeldet. */
+  const sweptStatus = new Set();
+  const stats = { pushes: 0, duties: 0, offDuties: 0, deadDevices: 0, errors: 0, shiftHints: 0, autoEnded: 0 };
 
   /** Ereignisse nacheinander abarbeiten, damit sich zwei Aenderungen nicht ueberholen. */
   function enqueue(job) {
@@ -273,7 +294,29 @@ function createRelay({ db, messaging, log = console.log, now = Date.now, statusS
     return result;
   }
 
-  async function notifyFriends(uid, since) {
+  /**
+   * Ein Freund ist nicht mehr im Dienst: Sein Status ist verschwunden - Dienstende, unsichtbar
+   * geschaltet oder abgemeldet (fuer die App dasselbe). Gemeldet wird nur, was vorher als "im
+   * Dienst" gemeldet war (mit dem gemeldeten Beginn), und nicht, wenn der Status inzwischen
+   * zurueck ist ("Rueckgaengig", "Gehoert dazu"). Danach wird ein Wiederauftauchen desselben
+   * Dienstes wieder als "im Dienst" gemeldet.
+   */
+  async function handleOffDuty(uid, at) {
+    if ((await db.ref('status/' + uid).get()).exists()) return { sent: 0, skipped: 'wieder im Dienst' };
+    const stateRef = db.ref('pushState/' + uid);
+    const since = (await stateRef.get()).val();
+    if (typeof since !== 'number' || since <= at - DUTY_MAX_MS - CLOCK_SKEW_MS) {
+      return { sent: 0, skipped: 'Dienstbeginn war nicht gemeldet' };
+    }
+    const result = await notifyFriends(uid, since, at);
+    await stateRef.remove();
+    stats.offDuties += 1;
+    log(`Dienstende gemeldet: ${result.sent} Nachricht(en) an ${result.friends} Freund(e)`);
+    return result;
+  }
+
+  /** Meldet allen bestaetigten Freunden "im Dienst" (until = null) oder "nicht mehr im Dienst". */
+  async function notifyFriends(uid, since, until = null) {
     const [friendsSnap, nameSnap] = await Promise.all([
       db.ref('friends/' + uid).get(),
       db.ref('profiles/' + uid + '/name').get(),
@@ -305,7 +348,11 @@ function createRelay({ db, messaging, log = console.log, now = Date.now, statusS
       let any = false;
       for (const [fid, entry] of devices) {
         if (entry.platform === 'web' && !webAllowed) continue;
-        if (await sendToDevice(friendId, fid, entry, buildMessage(fid, entry, friendId, uid, name, since))) {
+        if (until !== null && entry.platform === 'web' && !(Number(entry.v) >= OFF_DUTY_MIN_DEVICE_VERSION)) continue;
+        const message = until === null
+          ? buildMessage(fid, entry, friendId, uid, name, since)
+          : buildOffDutyMessage(fid, entry, friendId, uid, name, since, until);
+        if (await sendToDevice(friendId, fid, entry, message)) {
           sent += 1;
           any = true;
         }
@@ -431,6 +478,7 @@ function createRelay({ db, messaging, log = console.log, now = Date.now, statusS
     for (const [uid, value] of Object.entries(status)) {
       const since = value && typeof value.since === 'number' ? value.since : 0;
       if (!value || value.state !== 'onDuty' || since <= nowMs - DUTY_MAX_MS - CLOCK_SKEW_MS) {
+        if (started) sweptStatus.add(uid);
         await db.ref('status/' + uid).remove();
         removedStatus += 1;
       }
@@ -485,10 +533,24 @@ function createRelay({ db, messaging, log = console.log, now = Date.now, statusS
     };
     statusRef.on('child_added', onStatus, onError);
     statusRef.on('child_changed', onStatus, onError);
+    // Status verschwunden: ebenfalls erst nach der Wartezeit melden - kommt er bis dahin zurueck
+    // (versehentliches Dienstende), geht nichts hinaus.
     statusRef.on('child_removed', (snap) => {
-      if (!statusTimers.has(snap.key)) return;
-      timers.clearTimeout(statusTimers.get(snap.key));
-      statusTimers.delete(snap.key);
+      const uid = snap.key;
+      if (statusTimers.has(uid)) {
+        timers.clearTimeout(statusTimers.get(uid));
+        statusTimers.delete(uid);
+      }
+      if (sweptStatus.delete(uid)) return;
+      const at = now();
+      if (statusSettleMs <= 0) {
+        enqueue(() => handleOffDuty(uid, at));
+        return;
+      }
+      statusTimers.set(uid, timers.setTimeout(() => {
+        statusTimers.delete(uid);
+        enqueue(() => handleOffDuty(uid, at));
+      }, statusSettleMs));
     }, onError);
 
     shiftRef = db.ref('shift');
@@ -518,6 +580,7 @@ function createRelay({ db, messaging, log = console.log, now = Date.now, statusS
     statusRef = null;
     shiftRef = null;
     started = false;
+    sweptStatus.clear();
     shifts.clear();
     memos.clear();
     return queue;
@@ -531,14 +594,15 @@ function createRelay({ db, messaging, log = console.log, now = Date.now, statusS
     /** Wartet, bis alle bisher eingegangenen Ereignisse abgearbeitet sind (fuer Tests). */
     idle: () => queue,
     handleStatus,
+    handleOffDuty,
     checkShift,
     stats,
   };
 }
 
 module.exports = {
-  createRelay, buildMessage, buildShiftMessage, isValidStatus, isShift, evaluateShift, tallyOf,
-  START_FUTURE_MS, STATUS_SETTLE_MS, PANNEN_ARTEN, MITGLIEDER_ARTEN,
+  createRelay, buildMessage, buildOffDutyMessage, buildShiftMessage, isValidStatus, isShift, evaluateShift, tallyOf,
+  START_FUTURE_MS, STATUS_SETTLE_MS, PANNEN_ARTEN, MITGLIEDER_ARTEN, OFF_DUTY_MIN_DEVICE_VERSION,
   DUTY_MAX_MS, CLOCK_SKEW_MS, PUSH_TTL_MS, SHIFT_PUSH_TTL_MS, PUSH_STATE_KEEP_MS, MAX_DEVICES_PER_USER,
   SHIFT_HALF_MS, SHIFT_LAST_HOUR_MS, SHIFT_TARGET_MS, NEW_DEVICE_GRACE_MS, AUTO_END_NOTIFY_MAX_LATE_MS,
   SHIFT_SECOND_BREAK_MS, SHIFT_SECOND_BREAK_UNTIL_MS,

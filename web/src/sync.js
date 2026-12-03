@@ -16,6 +16,11 @@ import { notifyMode } from './friendsmath.js';
 export const HISTORY_REFRESH_MS = 10 * 60_000;
 /** So oft wird der Geräte-Eintrag aufgefrischt, solange die Seite offen bleibt. */
 export const DEVICE_REFRESH_MS = 24 * 60 * 60_000;
+/**
+ * Fassung dieser App im Geräte-Eintrag: welche Push-Nachrichten ihr Service Worker kennt. Ab 2
+ * schickt der Push-Dienst auch "… ist nicht mehr im Dienst" (ältere würden sie still verwerfen).
+ */
+export const DEVICE_VERSION = 2;
 /** Wartezeiten nach einem gescheiterten Lauf (kein Netz); der letzte Wert gilt für alle weiteren. */
 export const RETRY_DELAYS_MS = [5_000, 15_000, 30_000, 60_000, 120_000];
 /** So viele Schichten gehen höchstens in einen Schreibzugriff. */
@@ -458,7 +463,7 @@ export class Sync {
     if (this.uid !== uid) return true;
     if (!fid) return true; // Anmeldung beim Push-Dienst gerade nicht möglich – beim nächsten Lauf wieder
     const wanted = uid + '/' + fid;
-    const write = await this.rest.put('users/' + uid + '/devices/' + fid, { platform: 'web', updatedAt: SERVER_TIME });
+    const write = await this.rest.put('users/' + uid + '/devices/' + fid, { platform: 'web', v: DEVICE_VERSION, updatedAt: SERVER_TIME });
     if (write.outcome === RETRY) return entered;
     if (this.uid !== uid) return true;
     if (write.outcome === DENIED) {

@@ -80,6 +80,12 @@ class FriendsPrefs(context: Context) {
     fun setLastNotified(friendUid: String, since: Long) =
         prefs.edit().putLong(KEY_NOTIFIED_PREFIX + friendUid, since).apply()
 
+    /** Dienstbeginn, zu dem für diesen Freund zuletzt "nicht mehr im Dienst" gezeigt wurde. */
+    fun lastOffNotified(friendUid: String): Long = prefs.getLong(KEY_OFF_NOTIFIED_PREFIX + friendUid, 0L)
+
+    fun setLastOffNotified(friendUid: String, since: Long) =
+        prefs.edit().putLong(KEY_OFF_NOTIFIED_PREFIX + friendUid, since).apply()
+
     /** Alles vergessen, was zu einem Konto gehört (Abmelden / Konto löschen). */
     fun clearAccount() {
         prefs.edit().clear().apply()
@@ -96,5 +102,6 @@ class FriendsPrefs(context: Context) {
         const val KEY_UPLOADED_DEVICE = "uploaded_device"
         const val KEY_UPLOADED_DEVICE_AT = "uploaded_device_at"
         const val KEY_NOTIFIED_PREFIX = "notified_"
+        const val KEY_OFF_NOTIFIED_PREFIX = "off_notified_"
     }
 }

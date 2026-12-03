@@ -143,6 +143,18 @@ class FriendsMathTest {
     }
 
     @Test
+    fun `nicht mehr im Dienst - gleiche Einstellung, keine Doppel, nichts Ueberholtes`() {
+        val since = now - min(480)
+        val until = now - min(2)
+        assertTrue(FriendsMath.shouldNotifyOffDuty(NotifyMode.ALWAYS, selfOnDuty = false, since, until, lastOffSince = 0, now))
+        assertTrue(FriendsMath.shouldNotifyOffDuty(NotifyMode.ON_DUTY, selfOnDuty = true, since, until, lastOffSince = 0, now))
+        assertFalse(FriendsMath.shouldNotifyOffDuty(NotifyMode.ON_DUTY, selfOnDuty = false, since, until, lastOffSince = 0, now))
+        assertFalse(FriendsMath.shouldNotifyOffDuty(NotifyMode.OFF, selfOnDuty = true, since, until, lastOffSince = 0, now))
+        assertFalse("schon gemeldet", FriendsMath.shouldNotifyOffDuty(NotifyMode.ALWAYS, selfOnDuty = true, since, until, lastOffSince = since, now))
+        assertFalse("überholt", FriendsMath.shouldNotifyOffDuty(NotifyMode.ALWAYS, selfOnDuty = true, since, now - min(121), lastOffSince = 0, now))
+    }
+
+    @Test
     fun unbekannteEinstellungGiltAlsImmer() {
         assertEquals(NotifyMode.ALWAYS, NotifyMode.fromKey(null))
         assertEquals(NotifyMode.ALWAYS, NotifyMode.fromKey("quatsch"))

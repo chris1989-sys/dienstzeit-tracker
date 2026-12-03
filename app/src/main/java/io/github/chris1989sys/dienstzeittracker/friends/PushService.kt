@@ -22,7 +22,8 @@ import io.github.chris1989sys.dienstzeittracker.ui.ShiftFormat
 import kotlinx.coroutines.runBlocking
 
 /**
- * Empfängt die Push-Nachricht "ein Freund ist in den Dienst gegangen" (Firebase Cloud Messaging).
+ * Empfängt die Push-Nachrichten "ein Freund ist in den Dienst gegangen" und (seit 1.7.3) "ein
+ * Freund ist nicht mehr im Dienst" (Firebase Cloud Messaging); verarbeitet werden sie in [FriendPush].
  *
  * Die Nachricht enthält nur Daten. Ob daraus eine Benachrichtigung wird, entscheidet dieses
  * Handy: Bei der Einstellung "Nur wenn ich selbst im Dienst bin" weiß nur das Handy, ob gerade
@@ -65,13 +66,30 @@ class PushService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
-        val data = message.data
-        if (data["type"] != TYPE_FRIEND_ON_DUTY) return
+        FriendPush.handle(applicationContext, message.data)
+    }
+
+    private companion object {
+        const val TAG = "PushService"
+    }
+}
+
+/**
+ * Die Daten einer Push-Nachricht "Freund im Dienst" bzw. "nicht mehr im Dienst" – daraus wird
+ * (oder nicht) eine Benachrichtigung. Im Test-Bau lässt sich das auch ohne Google nachstellen.
+ */
+object FriendPush {
+    const val TYPE_FRIEND_ON_DUTY = "friendOnDuty"
+    const val TYPE_FRIEND_OFF_DUTY = "friendOffDuty"
+
+    fun handle(context: Context, data: Map<String, String>) {
+        val type = data["type"]
+        if (type != TYPE_FRIEND_ON_DUTY && type != TYPE_FRIEND_OFF_DUTY) return
 
         // Nur für das Konto anzeigen, das hier gerade angemeldet ist.
         val me = Cloud.uid ?: return
         if (data["to"] != me) return
-        val prefs = FriendsPrefs(this)
+        val prefs = FriendsPrefs(context)
         if (!prefs.registered) return
 
         val friendUid = data["uid"]?.takeIf { it.isNotEmpty() } ?: return
@@ -79,21 +97,28 @@ class PushService : FirebaseMessagingService() {
         val name = FriendsMath.cleanName(data["name"].orEmpty())
 
         val now = System.currentTimeMillis()
-        val ownShiftStart = runBlocking { (applicationContext as App).database.shiftDao().getActive()?.startMillis }
+        val ownShiftStart = runBlocking { (context.applicationContext as App).database.shiftDao().getActive()?.startMillis }
         val selfOnDuty = FriendsMath.isOnDuty(ownShiftStart, now)
-        if (!FriendsMath.shouldNotify(prefs.notifyMode, selfOnDuty, since, prefs.lastNotified(friendUid), now)) return
-
-        prefs.setLastNotified(friendUid, since)
-        FriendNotifications.showOnDuty(this, friendUid, name, since, now)
-    }
-
-    private companion object {
-        const val TAG = "PushService"
-        const val TYPE_FRIEND_ON_DUTY = "friendOnDuty"
+        if (type == TYPE_FRIEND_ON_DUTY) {
+            if (!FriendsMath.shouldNotify(prefs.notifyMode, selfOnDuty, since, prefs.lastNotified(friendUid), now)) return
+            prefs.setLastNotified(friendUid, since)
+            prefs.setLastOffNotified(friendUid, 0L)
+            FriendNotifications.showOnDuty(context, friendUid, name, since, now)
+        } else {
+            val until = data["until"]?.toLongOrNull() ?: return
+            if (!FriendsMath.shouldNotifyOffDuty(prefs.notifyMode, selfOnDuty, since, until, prefs.lastOffNotified(friendUid), now)) return
+            prefs.setLastOffNotified(friendUid, since)
+            // Taucht derselbe Dienst wieder auf (wieder sichtbar), wird er wieder gemeldet.
+            prefs.setLastNotified(friendUid, 0L)
+            FriendNotifications.showOffDuty(context, friendUid, name, since, until)
+        }
     }
 }
 
-/** Benachrichtigung "… ist im Dienst" samt eigener Kategorie in den Android-Einstellungen. */
+/**
+ * Benachrichtigungen "… ist im Dienst" / "… ist nicht mehr im Dienst" samt eigener Kategorie in
+ * den Android-Einstellungen. Je Freund eine Meldung: die neuere ersetzt die ältere.
+ */
 object FriendNotifications {
 
     private const val CHANNEL = "freunde"
@@ -114,16 +139,31 @@ object FriendNotifications {
     }
 
     fun showOnDuty(context: Context, friendUid: String, name: String, since: Long, now: Long) {
-        createChannel(context)
-        val manager = NotificationManagerCompat.from(context)
-        if (!manager.areNotificationsEnabled()) return
-
         val title = if (name.isEmpty()) {
             context.getString(R.string.friends_notif_title_unknown)
         } else {
             context.getString(R.string.friends_notif_title, name)
         }
         val text = context.getString(R.string.friends_notif_text, ShiftFormat.time(since))
+        // Spätestens 10:45 Stunden nach Beginn ist der Dienst vorbei – dann verschwindet auch die Meldung.
+        post(context, friendUid, title, text, (since + ShiftMath.AUTO_END_MS - now).coerceAtLeast(ShiftMath.MINUTE_MS))
+    }
+
+    /** "… ist nicht mehr im Dienst" (Dienstende oder unsichtbar geschaltet) – ersetzt "… ist im Dienst". */
+    fun showOffDuty(context: Context, friendUid: String, name: String, since: Long, until: Long) {
+        val title = if (name.isEmpty()) {
+            context.getString(R.string.friends_notif_off_title_unknown)
+        } else {
+            context.getString(R.string.friends_notif_off_title, name)
+        }
+        val text = context.getString(R.string.friends_notif_off_text, ShiftFormat.time(since), ShiftFormat.time(until))
+        post(context, friendUid, title, text, OFF_DUTY_SHOW_MS)
+    }
+
+    private fun post(context: Context, friendUid: String, title: String, text: String, timeoutMs: Long) {
+        createChannel(context)
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return
         val open = TaskStackBuilder.create(context)
             .addNextIntentWithParentStack(Intent(context, FriendsActivity::class.java))
             .getPendingIntent(REQUEST_OPEN, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -136,8 +176,7 @@ object FriendNotifications {
             .setCategory(NotificationCompat.CATEGORY_SOCIAL)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
-            // Spätestens 10:45 Stunden nach Beginn ist der Dienst vorbei – dann verschwindet auch die Meldung.
-            .setTimeoutAfter((since + ShiftMath.AUTO_END_MS - now).coerceAtLeast(ShiftMath.MINUTE_MS))
+            .setTimeoutAfter(timeoutMs)
             .setContentIntent(open)
             .build()
         try {
@@ -147,6 +186,9 @@ object FriendNotifications {
             // Berechtigung wurde in genau diesem Moment entzogen – dann eben keine Meldung.
         }
     }
+
+    /** So lange bleibt "… ist nicht mehr im Dienst" stehen, wenn niemand sie wegwischt. */
+    private const val OFF_DUTY_SHOW_MS = 8 * 60 * 60 * 1000L
 
     /** Alle Freundes-Meldungen entfernen (nach Abmelden oder Löschen des Kontos). */
     fun cancelAll(context: Context) {

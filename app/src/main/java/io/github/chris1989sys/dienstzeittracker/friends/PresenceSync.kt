@@ -269,6 +269,8 @@ object PresenceSync {
         val wanted = "$uid/$fid"
         val body = JSONObject()
             .put("platform", "android")
+            // Fassung der App: welche Push-Nachrichten sie kennt (2 = auch "nicht mehr im Dienst")
+            .put("v", 2)
             .put("updatedAt", JSONObject().put(".sv", "timestamp"))
             .toString()
         return when (CloudRest.put("users/$uid/devices/$fid", body)) {

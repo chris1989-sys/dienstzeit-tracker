@@ -114,6 +114,7 @@ werden die Nachrichten vom Service Worker – ohne Firebase-Code, die Nachricht 
 | Nachricht | Auslöser |
 | --- | --- |
 | „… ist im Dienst“ | Ein bestätigter Freund beginnt sichtbar seinen Dienst. |
+| „… ist nicht mehr im Dienst“ | Sein Status verschwindet (Dienstende oder nicht mehr sichtbar) – zwei Minuten später, nur wenn der Dienstbeginn gemeldet war; ersetzt „… ist im Dienst“. Der Geräte-Eintrag trägt dafür `v: 2` (siehe FREUNDE-BACKEND.md). |
 | „Die Hälfte hast du geschafft“ | 50 % des eigenen Dienstes |
 | „Nur noch 1 Stunde“ | 420 Minuten |
 | „2. Pause“ | 525 Minuten (8:45 Stunden nach Dienstbeginn); wer die Schwelle verpasst, bekommt den Hinweis nur bis 570 Minuten nachgereicht. |

@@ -164,7 +164,7 @@
     <string name="friends_name_error">Bitte gib einen Namen ein (höchstens 30 Zeichen).</string>
     <string name="friends_visible_hint">Ist der Schalter an, sehen bestätigte Freunde, wenn du im Dienst bist. Du kannst ihn jederzeit umlegen – auch mitten im Dienst.</string>
     <string name="friends_notify_title">Benachrichtigungen</string>
-    <string name="friends_notify_question">Melden, wenn ein Freund in den Dienst geht:</string>
+    <string name="friends_notify_question">Melden, wenn ein Freund in den Dienst geht oder nicht mehr im Dienst ist:</string>
     <string name="friends_notify_always">Immer</string>
     <string name="friends_notify_on_duty">Nur wenn ich selbst im Dienst bin</string>
     <string name="friends_notify_off">Aus</string>
@@ -251,10 +251,13 @@
 
     <!-- Freunde im Dienst: Benachrichtigung -->
     <string name="channel_friends_name">Freunde im Dienst</string>
-    <string name="channel_friends_desc">Meldung, wenn ein Freund in den Dienst geht</string>
+    <string name="channel_friends_desc">Meldung, wenn ein Freund in den Dienst geht oder nicht mehr im Dienst ist</string>
     <string name="friends_notif_title">%1$s ist im Dienst</string>
     <string name="friends_notif_title_unknown">Ein Freund ist im Dienst</string>
     <string name="friends_notif_text">Dienstbeginn %1$s Uhr</string>
+    <string name="friends_notif_off_title">%1$s ist nicht mehr im Dienst</string>
+    <string name="friends_notif_off_title_unknown">Ein Freund ist nicht mehr im Dienst</string>
+    <string name="friends_notif_off_text">Im Dienst von %1$s bis %2$s Uhr</string>
 
     <!-- Version 1.7: Dienstbeginn korrigieren -->
     <string name="status_upcoming">Dienst beginnt um %1$s Uhr</string>

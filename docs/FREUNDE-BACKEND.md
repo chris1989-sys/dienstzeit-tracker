@@ -135,6 +135,7 @@ sechsstelliger Freundescode (erste Ziffer nie 0).
     visible     true | false      Schalter „Für Freunde sichtbar“ (Abgleich zwischen Geräten)
     devices/<fid>                 ein Eintrag je Gerät, das Benachrichtigungen bekommen soll
         platform   "android" | "web" | "ios"
+        v          Fassung: welche Push-Nachrichten die App kennt (2 = auch "friendOffDuty"; fehlt = 1)
         updatedAt  Zeit des letzten Eintragens
     outgoing/<code>  Zeit         Merkliste: An diese Codes habe ich eine offene Anfrage geschickt
 
@@ -181,7 +182,8 @@ sechsstelliger Freundescode (erste Ziffer nie 0).
     updatedAt   Zeit der letzten Änderung (Uhr des Geräts) – die jüngere Änderung gewinnt
 
 /pushState/<uid>         = Zeit   Merkliste des Push-Dienstes („für diesen Dienstbeginn schon
-                                  gemeldet“). Für Clients gesperrt.
+                                  gemeldet“; nach der Meldung „nicht mehr im Dienst“ wieder
+                                  gelöscht). Für Clients gesperrt.
 /shiftPush/<uid>                  Merkliste des Push-Dienstes („für diesen Dienst schon an 50 %,
                                   die letzte Stunde bzw. die zweite Pause erinnert“):
                                   start, half, lastHour, secondBreak. Für Clients gesperrt.
@@ -418,6 +420,32 @@ Ablauf:
    nach einem Kontowechsel beim Falschen landet.
 5. Meldet Google, dass ein Gerät nicht mehr erreichbar ist (App gelöscht, abgemeldet), entfernt
    der Push-Dienst dessen Eintrag.
+
+### „… ist nicht mehr im Dienst“ (ab Push-Dienst Version 7, App 1.7.3)
+
+Verschwindet `/status/<uid>` – Dienstende (auch das automatische), „Für Freunde sichtbar“
+ausgeschaltet oder abgemeldet; für die App ist das dasselbe –, wartet der Push-Dienst ebenfalls
+zwei Minuten. Steht der Status dann wieder da („Rückgängig“, „Gehört dazu“, kurz unsichtbar),
+geht nichts hinaus. Sonst meldet er es denselben Freunden mit denselben Einstellungen wie den
+Dienstbeginn – aber nur, wenn dieser Dienst vorher als „im Dienst“ gemeldet war
+(`/pushState/<uid>`, höchstens 11 Stunden alt). Danach löscht er `/pushState/<uid>`: Taucht
+derselbe Dienst wieder auf (wieder sichtbar), wird er erneut als „im Dienst“ gemeldet. Status,
+die der Push-Dienst selbst als abgelaufen aufräumt, lösen nichts aus.
+
+```
+type  = "friendOffDuty"
+to    = <uid des Empfängers>
+uid   = <uid des Freundes>
+name  = <sein Anzeigename>
+since = <gemeldeter Dienstbeginn>
+until = <Zeitpunkt, zu dem der Status verschwand>
+```
+
+Die Apps zeigen daraus „Anna ist nicht mehr im Dienst – Im Dienst von 06:00 bis 14:32 Uhr“ und
+ersetzen damit die Meldung „Anna ist im Dienst“ (gleiches Kennzeichen je Freund). Android-Apps
+vor 1.7.3 verwerfen unbekannte Nachrichten. **Web-Geräte** bekommen sie nur mit `v` ≥ 2 im
+Geräte-Eintrag: Ältere Service Worker würden sie still verwerfen – und Safari entzieht einer
+Seite, die Push-Nachrichten ohne Anzeige verschluckt, die Erlaubnis.
 
 ### Hinweise zum eigenen Dienst (nur Web-App)
 

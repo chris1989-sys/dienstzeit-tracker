@@ -142,6 +142,9 @@ test('Einstellungen: nur gueltige Werte und bekannte Felder', async () => {
   await assertSucceeds(a.ref('users/anna/devices/fid_Anna-1').set({ platform: 'android', updatedAt: NOW }));
   await assertFails(a.ref('users/anna/devices/fid_Anna-1').set({ updatedAt: NOW }));
   await assertFails(a.ref('users/anna/devices/fid_Anna-1').set({ platform: 'android', extra: 1 }));
+  // seit 1.7.3: Fassung der App (v), damit der Push-Dienst weiss, welche Nachrichten sie kennt
+  await assertSucceeds(a.ref('users/anna/devices/fid_Anna-1').set({ platform: 'web', v: 2, updatedAt: NOW }));
+  for (const v of [0, 1.5, 100, '2', true]) await assertFails(a.ref('users/anna/devices/fid_Anna-1').set({ platform: 'web', v, updatedAt: NOW }));
   await assertFails(a.ref('users/anna/devices/' + 'x'.repeat(65)).set({ platform: 'android' }));
   await assertFails(a.ref('users/anna/devices/mit leerzeichen').set({ platform: 'android' }));
   await assertSucceeds(a.ref('users/anna/devices/fid_Anna-1').remove());

@@ -134,4 +134,29 @@ object FriendsMath {
             NotifyMode.ON_DUTY -> selfOnDuty
         }
     }
+
+    /** Eine Meldung "nicht mehr im Dienst", die so spät ankommt, ist überholt. */
+    const val OFF_DUTY_NOTIFY_MAX_MS = 2 * 60 * 60 * 1000L
+
+    /**
+     * Soll eine eingetroffene Meldung "Freund ist nicht mehr im Dienst" angezeigt werden? Dieselbe
+     * Einstellung wie bei "im Dienst"; [lastOffSince] verhindert, dass dasselbe Dienstende zweimal
+     * gemeldet wird.
+     */
+    fun shouldNotifyOffDuty(
+        mode: NotifyMode,
+        selfOnDuty: Boolean,
+        since: Long,
+        until: Long,
+        lastOffSince: Long,
+        now: Long,
+    ): Boolean {
+        if (since == lastOffSince) return false
+        if (now - until > OFF_DUTY_NOTIFY_MAX_MS) return false
+        return when (mode) {
+            NotifyMode.OFF -> false
+            NotifyMode.ALWAYS -> true
+            NotifyMode.ON_DUTY -> selfOnDuty
+        }
+    }
 }

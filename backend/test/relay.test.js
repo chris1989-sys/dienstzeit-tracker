@@ -6,7 +6,7 @@ const { initializeApp, deleteApp } = require('firebase-admin/app');
 const { getDatabase } = require('firebase-admin/database');
 const {
   createRelay, evaluateShift, tallyOf, DUTY_MAX_MS, PUSH_TTL_MS, SHIFT_PUSH_TTL_MS, MAX_DEVICES_PER_USER,
-  STATUS_SETTLE_MS,
+  STATUS_SETTLE_MS, OFF_DUTY_MIN_DEVICE_VERSION,
 } = require('../push-relay/relay');
 
 // Eigener Datenbank-Namensraum, damit sich diese Tests und die Regel-Tests nicht stoeren.
@@ -110,6 +110,98 @@ test('Je Dienst nur eine Meldung - auch nach Sichtbarkeit aus/an oder Neustart d
   // neuer Dienst = neuer Beginn -> wieder eine Meldung
   await second.handleStatus('anna', { state: 'onDuty', since: Date.now() });
   assert.strictEqual(messaging.sent.length, 6);
+});
+
+test('Nicht mehr im Dienst: nach der Wartezeit eine Meldung an alle, die den Dienstbeginn gemeldet bekamen', async () => {
+  const messaging = fakeMessaging();
+  const relay = createRelay({ db, messaging, log: quiet, statusSettleMs: 300 });
+  relay.start();
+  try {
+    const since = Date.now() - 3 * HOUR;
+    await db.ref('status/anna').set({ state: 'onDuty', since });
+    await waitFor(() => messaging.sent.length === 3, 'Meldung "im Dienst"');
+    await relay.idle();
+    const ended = Date.now();
+    await db.ref('status/anna').remove();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.strictEqual(messaging.sent.length, 3, 'waehrend der Wartezeit geht nichts hinaus');
+    await waitFor(() => messaging.sent.length === 6, 'Meldung "nicht mehr im Dienst"');
+    await relay.idle();
+    const off = messaging.sent.slice(3);
+    assert.deepStrictEqual(off.map((m) => m.fid).sort(), ['fid-ben-1', 'fid-ben-2', 'fid-dora']);
+    assert.ok(off.every((m) => m.data.type === 'friendOffDuty' && m.data.uid === 'anna' && m.data.name === 'Anna' && m.data.since === String(since)));
+    assert.ok(off.every((m) => Math.abs(Number(m.data.until) - ended) < 2000), JSON.stringify(off[0].data));
+    assert.strictEqual(off[0].android.collapseKey, 'duty_anna');
+    assert.strictEqual((await db.ref('pushState/anna').get()).exists(), false, 'derselbe Dienst wuerde wieder gemeldet');
+    assert.strictEqual(relay.stats.offDuties, 1);
+  } finally {
+    await relay.stop();
+  }
+});
+
+test('Nicht mehr im Dienst: nichts, wenn der Status gleich zurueckkommt, nie gemeldet war oder abgelaufen ist', async () => {
+  const messaging = fakeMessaging();
+  const relay = createRelay({ db, messaging, log: quiet, statusSettleMs: 300 });
+  relay.start();
+  try {
+    // versehentliches Dienstende: Status kommt innerhalb der Wartezeit zurueck
+    const since = Date.now() - 2 * HOUR;
+    await db.ref('status/anna').set({ state: 'onDuty', since });
+    await waitFor(() => messaging.sent.length === 3, 'Meldung "im Dienst"');
+    await relay.idle();
+    await db.ref('status/anna').remove();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await db.ref('status/anna').set({ state: 'onDuty', since });
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await relay.idle();
+    assert.strictEqual(messaging.sent.length, 3, 'weder "nicht mehr" noch ein zweites "im Dienst"');
+
+    // Dienst gleich wieder beendet: war nie gemeldet - auch kein "nicht mehr im Dienst"
+    await db.ref('status/ben').set({ state: 'onDuty', since: Date.now() });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await db.ref('status/ben').remove();
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await relay.idle();
+    assert.strictEqual(messaging.sent.length, 3);
+
+    // abgelaufener Status, den der Dienst selbst aufraeumt
+    const old = Date.now() - 12 * HOUR;
+    await db.ref('status/dora').set({ state: 'onDuty', since: old });
+    await db.ref('pushState/dora').set(Date.now() - 5 * HOUR);
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await relay.idle();
+    await relay.sweep();
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await relay.idle();
+    assert.strictEqual((await db.ref('status/dora').get()).exists(), false);
+    assert.strictEqual(messaging.sent.length, 3, 'Aufraeumen meldet nichts');
+  } finally {
+    await relay.stop();
+  }
+});
+
+test('Nicht mehr im Dienst: Web-Geraete nur, wenn ihre App die Nachricht kennt; Einstellungen gelten', async () => {
+  assert.strictEqual(OFF_DUTY_MIN_DEVICE_VERSION, 2);
+  await db.ref('users/ben/devices').set({
+    'fid-ben-1': { platform: 'android' },
+    'fid-ben-web-alt': { platform: 'web' },
+    'fid-ben-web': { platform: 'web', v: 2 },
+  });
+  const since = Date.now() - HOUR;
+  await db.ref('pushState/anna').set(since);
+  const messaging = fakeMessaging();
+  const relay = createRelay({ db, messaging, log: quiet });
+
+  const result = await relay.handleOffDuty('anna', Date.now());
+
+  assert.deepStrictEqual(messaging.fids(), ['fid-ben-1', 'fid-ben-web', 'fid-dora']);
+  assert.ok(!messaging.fids().includes('fid-cem'), 'Benachrichtigungen aus');
+  assert.deepStrictEqual(messaging.sent.find((m) => m.fid === 'fid-ben-web').webpush, { headers: { TTL: String(PUSH_TTL_MS / 1000), Urgency: 'high' } });
+  assert.strictEqual(result.friends, 2);
+  // laeuft der Status noch (oder wieder), geht nichts hinaus
+  await db.ref('pushState/anna').set(since);
+  await db.ref('status/anna').set({ state: 'onDuty', since });
+  assert.strictEqual((await relay.handleOffDuty('anna', Date.now())).skipped, 'wieder im Dienst');
 });
 
 test('Ungueltige oder abgelaufene Status loesen nichts aus', async () => {
@@ -262,14 +354,20 @@ test('Laufender Dienst: reagiert auf neue und geaenderte Status in der Datenbank
     await relay.idle();
     assert.deepStrictEqual(messaging.fids(), ['fid-ben-1', 'fid-ben-2', 'fid-dora']);
 
-    // Dienstende und neuer Dienstbeginn von Ben -> Anna wird benachrichtigt
+    // Dienstende von Ben -> Anna erfaehrt es (seit 1.7.3); neuer Dienstbeginn -> wieder eine Meldung
     await db.ref('status/ben').remove();
-    const next = Date.now();
-    await db.ref('status/ben').set({ state: 'onDuty', since: next });
-    await waitFor(() => messaging.sent.length === 4, 'Meldung nach neuem Dienstbeginn von Ben');
+    await waitFor(() => messaging.sent.length === 4, 'Meldung "nicht mehr im Dienst" von Ben');
     await relay.idle();
     assert.strictEqual(messaging.sent[3].fid, 'fid-anna');
-    assert.strictEqual(messaging.sent[3].data.name, 'Ben');
+    assert.strictEqual(messaging.sent[3].data.type, 'friendOffDuty');
+    assert.strictEqual(messaging.sent[3].data.since, String(old));
+    const next = Date.now();
+    await db.ref('status/ben').set({ state: 'onDuty', since: next });
+    await waitFor(() => messaging.sent.length === 5, 'Meldung nach neuem Dienstbeginn von Ben');
+    await relay.idle();
+    assert.strictEqual(messaging.sent[4].fid, 'fid-anna');
+    assert.strictEqual(messaging.sent[4].data.type, 'friendOnDuty');
+    assert.strictEqual(messaging.sent[4].data.name, 'Ben');
     assert.strictEqual((await db.ref('pushState/ben').get()).val(), next);
   } finally {
     await relay.stop();

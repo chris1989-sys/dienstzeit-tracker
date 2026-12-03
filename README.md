@@ -87,8 +87,9 @@ Verbindung zu der Datenbank auf.
   Überstunden. Bei Dienstende und beim automatischen Dienstende verschwindet der Status wieder.
 - **Offene Anfragen auf einen Blick:** Eine rote Zahl am Freunde-Symbol der Startseite zeigt,
   wie viele Freundschaftsanfragen noch auf eine Antwort warten.
-- **Benachrichtigung**, wenn ein Freund in den Dienst geht – wahlweise immer, nur wenn man
-  selbst im Dienst ist, oder gar nicht.
+- **Benachrichtigung**, wenn ein Freund in den Dienst geht und wenn er nicht mehr im Dienst
+  ist (Feierabend oder nicht mehr sichtbar) – wahlweise immer, nur wenn man selbst im Dienst
+  ist, oder gar nicht.
 - **Konto löschen** in der App entfernt alles: Code, Name, Status, Freundschaften, Anfragen
   und die Verknüpfung mit dem Google-Konto.
 

@@ -76,6 +76,19 @@ function noteFor(data, now) {
         url: '/#freunde',
       };
     }
+    case 'friendOffDuty': {
+      // Dienstende oder unsichtbar geschaltet – für die App dasselbe. Ersetzt "… ist im Dienst".
+      const since = Number(data.since);
+      const until = Number(data.until);
+      if (!Number.isFinite(since) || !Number.isFinite(until)) return null;
+      const name = String(data.name || '').trim().slice(0, 30);
+      return {
+        title: name ? name + ' ist nicht mehr im Dienst' : 'Ein Freund ist nicht mehr im Dienst',
+        body: 'Im Dienst von ' + clock(since) + ' bis ' + clock(until) + ' Uhr',
+        tag: 'freund-' + String(data.uid || ''),
+        url: '/#freunde',
+      };
+    }
     case 'shiftHalf':
       return { title: 'Halbzeit', body: 'Die Hälfte hast du geschafft, weiter so.', tag: 'dienst-' + start + '-halb', url: '/' };
     case 'shiftLastHour':
