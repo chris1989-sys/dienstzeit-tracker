@@ -283,7 +283,7 @@ object BackupSync {
         }
         for ((id, entry) in plan.update) {
             val t = Shift(startMillis = entry.start).withTally(entry.tally)
-            dao.replaceFinished(id, entry.end, t.pannen, t.pannenDetail, t.mitglieder, t.mitgliederDetail, t.sepa, entry.auto)
+            dao.replaceFinished(id, entry.end, t.pannen, t.pannenDetail, t.batterien, t.mitglieder, t.mitgliederDetail, t.sepa, entry.auto)
         }
         for (id in plan.reupload) dao.clearBackupMark(id)
         prefs.markDownloaded(uid, now)
@@ -329,6 +329,7 @@ object BackupSync {
             shift.endMillis ?: return,
             shift.pannen,
             shift.pannenDetail,
+            shift.batterien,
             shift.mitglieder,
             shift.mitgliederDetail,
             shift.sepa,
@@ -344,6 +345,7 @@ object BackupSync {
             .put("end", shift.endMillis)
             .put("pannen", BackupMath.pannenForBackup(t.pannen))
         if (t.pannenDetail.isNotEmpty()) entry.put("pannenDetail", JSONObject(t.pannenDetail.toMap()))
+        if (t.batterien > 0) entry.put("batterien", t.batterien)
         if (t.mitglieder > 0) entry.put("mitglieder", t.mitglieder)
         if (t.mitgliederDetail.isNotEmpty()) entry.put("mitgliederDetail", JSONObject(t.mitgliederDetail.toMap()))
         if (t.sepa > 0) entry.put("sepa", t.sepa)
@@ -410,14 +412,33 @@ object BackupSync {
         }
         val at = json.optLong("updatedAt", 0L)
         if (at <= 0) return null
-        return CategorySettings.of(keys("pannen"), keys("mitglieder"), json.optBoolean("sepa", false)) to at
+        val zaehler = json.optJSONObject("zaehler")
+        // Mit Unterkategorien stehen alle neun (und SEPA) da; Version 1.7.0 hakte sie einzeln an.
+        val arten = keys("mitglieder").any { it in Categories.MITGLIEDER } || json.optBoolean("sepa", false)
+        return CategorySettings.of(
+            pannen = keys("pannen"),
+            batterien = zaehler?.optBoolean("batterien", false) == true,
+            mitglieder = zaehler?.optBoolean("mitglieder", false) == true,
+            mitgliederArten = arten,
+        ) to at
     }
 
+    /**
+     * So stehen die Einstellungen im Konto (wie in der Web-App): "zaehler" = Batterien und
+     * Mitgliedschaften auf der Startseite; mit Unterkategorien alle neun und SEPA – so verstehen
+     * es auch Geräte mit Version 1.7.0.
+     */
     private fun settingsJson(value: CategorySettings, at: Long): JSONObject {
         val json = JSONObject()
         if (value.pannen.isNotEmpty()) json.put("pannen", JSONObject(value.pannen.associateWith { true }))
-        if (value.mitglieder.isNotEmpty()) json.put("mitglieder", JSONObject(value.mitglieder.associateWith { true }))
-        if (value.sepa) json.put("sepa", true)
+        val zaehler = JSONObject()
+        if (value.batterien) zaehler.put("batterien", true)
+        if (value.mitglieder) zaehler.put("mitglieder", true)
+        if (zaehler.length() > 0) json.put("zaehler", zaehler)
+        if (value.mitgliederArten) {
+            json.put("mitglieder", JSONObject(Categories.MITGLIEDER.associateWith { true }))
+            json.put("sepa", true)
+        }
         json.put("updatedAt", at)
         return json
     }
@@ -442,6 +463,7 @@ object BackupSync {
                 Tally(
                     pannen = pannen,
                     pannenDetail = detailOf(entry.optJSONObject("pannenDetail")),
+                    batterien = entry.optInt("batterien", 0),
                     mitglieder = entry.optInt("mitglieder", 0),
                     mitgliederDetail = detailOf(entry.optJSONObject("mitgliederDetail")),
                     sepa = entry.optInt("sepa", 0),

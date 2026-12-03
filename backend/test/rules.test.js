@@ -459,7 +459,17 @@ test('Laufender Dienst: Zaehler fuer Unterkategorien, Mitgliedschaften und SEPA'
   await assertSucceeds(db('anna').ref('shift/anna').set(full));
   assert.deepStrictEqual((await read(db('anna'), 'shift/anna')).val(), full);
   await assertSucceeds(db('anna').ref('shift/anna').set(shiftAt(now, { mitglieder: 0, sepa: 0 })));
+  // seit 1.7.1: Batterien als eigene Zahl
+  const mitBatterien = shiftAt(now - HOUR, { pannen: 2, pannenDetail: { fehlfahrt: 1 }, batterien: 3, updatedAt: now });
+  await assertSucceeds(db('anna').ref('shift/anna').set(mitBatterien));
+  assert.deepStrictEqual((await read(db('anna'), 'shift/anna')).val(), mitBatterien);
+  await assertSucceeds(db('anna').ref('shift/anna').set(shiftAt(now, { batterien: 0 })));
   const bad = [
+    { batterien: -1 },
+    { batterien: 1000 },
+    { batterien: 1.5 },
+    { batterien: true },
+    { batterien: '2' },
     { pannenDetail: { werkstatt: 1 } },                  // unbekannte Unterkategorie
     { pannenDetail: { kind: 1 } },                       // Mitgliedschaft unter Pannen
     { mitgliederDetail: { weiterfahrt: 1 } },
@@ -571,6 +581,7 @@ test('Sicherung: Zaehler fuer Unterkategorien, Mitgliedschaften und SEPA', async
     mitglieder: 9,
     mitgliederDetail: { basisEinzel: 1, basisPartner: 1, plusEinzel: 1, premiumEinzel: 1, premiumPartner: 1, upgradePlus: 4 },
     sepa: 2,
+    batterien: 5,
     auto: true,
   });
   await assertSucceeds(ref.set(full));
@@ -579,6 +590,11 @@ test('Sicherung: Zaehler fuer Unterkategorien, Mitgliedschaften und SEPA', async
   await assertFails(ref.set(entry(start, 8, { mitgliederDetail: { premium: 1 } })));
   await assertFails(ref.set(entry(start, 8, { mitglieder: 1000 })));
   await assertFails(ref.set(entry(start, 8, { sepa: -2 })));
+  await assertFails(ref.set(entry(start, 8, { batterien: -1 })));
+  await assertFails(ref.set(entry(start, 8, { batterien: 1000 })));
+  await assertFails(ref.set(entry(start, 8, { batterien: 'drei' })));
+  // Version 1.7.0 schrieb Batterien als Unterkategorie der Pannen – das bleibt erlaubt
+  await assertSucceeds(ref.set(entry(start, 8, { pannen: 3, pannenDetail: { batterien: 2 } })));
   await assertFails(ref.set(entry(start, 8, { pannenDetail: { fehlfahrt: 0 } })));
 });
 
@@ -619,4 +635,21 @@ test('Einstellungen (Unterkategorien): nur bekannte Kategorien, nur mit Zeitpunk
   ];
   for (const more of bad) await assertFails(db('anna').ref('settings/anna').set(settings(more)));
   await assertFails(db('anna').ref('settings/anna').set({ pannen: { weiterfahrt: true } }));  // ohne Zeitpunkt
+});
+
+test('Einstellungen seit 1.7.1: Zaehler fuer Batterien und Mitgliedschaften', async () => {
+  const alle = { kind: true, basisEinzel: true, basisPartner: true, plusEinzel: true, plusPartner: true, premiumEinzel: true, premiumPartner: true, upgradePlus: true, upgradePremium: true };
+  const value = { pannen: { fehlfahrt: true }, zaehler: { batterien: true, mitglieder: true }, mitglieder: alle, sepa: true, updatedAt: Date.now() };
+  await assertSucceeds(db('anna').ref('settings/anna').set(value));
+  assert.deepStrictEqual((await read(db('anna'), 'settings/anna')).val(), value);
+  await assertSucceeds(db('anna').ref('settings/anna').set({ zaehler: { mitglieder: true }, updatedAt: Date.now() }));
+  await assertSucceeds(db('anna').ref('settings/anna').set({ zaehler: { batterien: true }, updatedAt: Date.now() }));
+  const bad = [
+    { zaehler: { sepa: true } },
+    { zaehler: { pannen: true } },
+    { zaehler: { batterien: false } },
+    { zaehler: { mitglieder: 1 } },
+    { zaehler: true },
+  ];
+  for (const more of bad) await assertFails(db('anna').ref('settings/anna').set({ ...more, updatedAt: Date.now() }));
 });

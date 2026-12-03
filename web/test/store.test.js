@@ -4,7 +4,7 @@ import { Store, STORAGE_KEY, sanitize, emptyState } from '../src/store.js';
 import { memoryStorage, T0, MIN, HOUR } from './helpers.js';
 
 /** Zähler ohne Unterkategorien, Mitgliedschaften und SEPA (so sieht ein Dienst ohne diese Eingaben aus). */
-const Z = { pannenDetail: {}, mitglieder: 0, mitgliederDetail: {}, sepa: 0 };
+const Z = { pannenDetail: {}, batterien: 0, mitglieder: 0, mitgliederDetail: {}, sepa: 0 };
 
 const fresh = () => new Store(memoryStorage());
 

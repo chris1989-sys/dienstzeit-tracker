@@ -315,8 +315,7 @@ function renderHome(now) {
   show('startEditButton', !!shift);
   // Die Zähler zeigen bis zum nächsten Dienstbeginn den Stand der letzten Schicht.
   const source = shift || store.lastFinished();
-  renderCounter('pannen', source, !!shift);
-  renderCounter('mitglieder', source, !!shift);
+  for (const counter of Object.keys(T.COUNTERS)) renderCounter(counter, source, !!shift);
 
   show('accountCard', ui.user === null);
   $('accountCardButton').disabled = ui.loginBusy;
@@ -331,12 +330,15 @@ function renderHome(now) {
 }
 
 /**
- * Zähler-Karte eines Bereichs. Ohne Unterkategorien: − und + wie bisher. Mit Unterkategorien:
- * nur die Summe; die ganze Karte öffnet die Aufschlüsselung mit einem Zähler je Unterkategorie.
+ * Zähler-Karte der Startseite. Batterien und Mitgliedschaften nur mit Haken in den Einstellungen.
+ * Ohne Unterkategorien: − und + wie bisher. Mit Unterkategorien: nur die Summe; die ganze Karte
+ * öffnet die Aufschlüsselung mit einem Zähler je Unterkategorie.
  */
 function renderCounter(area, source, running) {
-  const a = T.AREAS[area];
-  const detail = T.detailMode(store.categories(), area);
+  const a = T.COUNTERS[area];
+  const categories = store.categories();
+  show(area + 'Card', T.shown(categories, area));
+  const detail = T.detailMode(categories, area);
   const value = source ? T.readTally(source)[a.total] : 0;
   const card = $(area + 'Card');
   card.classList.toggle('tappable', detail);
@@ -407,6 +409,7 @@ function renderHistory() {
       el('p', { class: 'line', text: M.formatTime(entry.start) + ' – ' + M.formatTime(entry.end) + ' Uhr' + (sameDay ? '' : ' (Folgetag)') }),
       el('p', { class: 'line', text: 'Dauer: ' + M.formatDuration(duration) + ' Std. (' + M.percent(duration) + ' %)' }),
       countLine(entry, 'pannen'),
+      countLine(entry, 'batterien'),
       countLine(entry, 'mitglieder'),
       entry.auto ? el('p', { class: 'line', text: 'Automatisch beendet' }) : null,
       ui.user && entry.dirty ? el('span', { class: 'badge', text: 'wartet auf Sicherung' }) : null,
@@ -414,12 +417,18 @@ function renderHistory() {
   }));
 }
 
-/** Summe eines Bereichs in der Historie – mit Unterkategorien antippbar. */
+/**
+ * Summe eines Zählers in der Historie – mit Unterkategorien antippbar. Batterien und
+ * Mitgliedschaften nur, wenn sie eingeschaltet sind oder in dieser Schicht etwas gezählt wurde.
+ */
 function countLine(entry, area) {
-  const a = T.AREAS[area];
+  const a = T.COUNTERS[area];
   const t = T.readTally(entry);
+  const categories = store.categories();
+  const counted = t[a.total] > 0 || (area === 'mitglieder' && t.sepa > 0);
+  if (!T.shown(categories, area) && !counted) return null;
   const text = a.title + ': ' + t[a.total] + (area === 'mitglieder' && t.sepa > 0 ? ' · SEPA: ' + t.sepa : '');
-  if (!T.detailMode(store.categories(), area)) return el('p', { class: 'line', text });
+  if (!T.detailMode(categories, area)) return el('p', { class: 'line', text });
   return el('button', {
     class: 'history-count', type: 'button', text, 'aria-label': text + ' – Aufschlüsselung öffnen',
     onclick: () => openDetail(area, entry.start),
@@ -472,7 +481,7 @@ function renderDetail() {
     list.replaceChildren(...rows.map((row) => detailRow(row, d.area, editable, tally)));
   }
   let note = '';
-  if (editable) note = 'Jede Erfassung zählt automatisch in „' + a.today + '“' + (d.area === 'mitglieder' ? ' – SEPA-Lastschriften nicht.' : '.');
+  if (editable) note = (d.area === 'mitglieder' ? 'Jede Unterkategorie' : 'Jede Erfassung') + ' zählt automatisch in „' + a.today + '“.';
   else if (d.start === null) note = 'Gezählt wird während eines Dienstes. Ab dem nächsten Dienstbeginn zählt alles wieder von 0.';
   setText('detailNote', note);
 }
@@ -481,7 +490,6 @@ function detailRow(row, area, editable, tally) {
   const counter = row.kind === 'sepa' ? 'sepa' : area;
   const label = el('div', { class: 'label' }, [
     el('span', { text: row.label }),
-    row.kind === 'sepa' ? el('span', { class: 'small muted', text: 'zählt nicht zu den Mitgliedschaften' }) : null,
     row.off && row.kind !== 'sepa' ? el('span', { class: 'small muted', text: 'in den Einstellungen nicht angehakt' }) : null,
   ]);
   const value = el('span', { class: 'value', text: String(row.value) });
@@ -503,38 +511,42 @@ function onCount(area, key, delta) {
 
 function renderSettings() {
   const c = store.categories();
-  buildChecks('settingsPannen', T.PANNEN_ARTEN, c.pannen, 'pannen');
-  buildChecks('settingsMitglieder', T.MITGLIEDER_ARTEN, c.mitglieder, 'mitglieder');
-  $('settingsSepa').checked = c.sepa;
+  buildChecks('settingsPannen', T.PANNEN_ARTEN, c.pannen);
+  $('settingsBatterien').checked = c.batterien;
+  $('settingsMitglieder').checked = c.mitglieder;
+  // Erst mit Haken bei Mitgliedschaften: nur Gesamtzahl oder mit Unterkategorien
+  show('settingsMitgliederArt', c.mitglieder);
+  $('settingsMitgliederGesamt').checked = c.mitglieder && !c.mitgliederArten;
+  $('settingsMitgliederArten').checked = c.mitgliederArten;
   setText('settingsSync', ui.user
     ? 'Deine Auswahl wird in deinem Konto gesichert und gilt auch auf deinen anderen Geräten.'
     : 'Nicht angemeldet: Die Auswahl gilt nur in diesem Browser.');
 }
 
-function buildChecks(id, arten, enabled, area) {
+function buildChecks(id, arten, enabled) {
   const box = $(id);
   if (!box.dataset.built) {
     box.dataset.built = '1';
     box.replaceChildren(...arten.map((art) => {
       const input = el('input', { type: 'checkbox', 'data-key': art.key });
-      input.addEventListener('change', () => onCategoryToggle(area, art.key, input.checked));
+      input.addEventListener('change', () => onPannenToggle(art.key, input.checked));
       return el('label', { class: 'check' }, [input, el('span', { text: art.label })]);
     }));
   }
   for (const input of box.querySelectorAll('input')) input.checked = enabled.includes(input.dataset.key);
 }
 
-function onCategoryToggle(area, key, on) {
+function onPannenToggle(key, on) {
   const c = store.categories();
-  const keys = new Set(c[area]);
+  const keys = new Set(c.pannen);
   if (on) keys.add(key);
   else keys.delete(key);
-  if (store.setCategories({ ...c, [area]: [...keys] }, Date.now())) sync.request();
-  render();
+  saveCategories({ ...c, pannen: [...keys] });
 }
 
-function onSepaToggle(on) {
-  if (store.setCategories({ ...store.categories(), sepa: on }, Date.now())) sync.request();
+/** Neue Auswahl: gilt sofort und wandert (angemeldet) ins Konto. */
+function saveCategories(value) {
+  if (store.setCategories(value, Date.now())) sync.request();
   render();
 }
 
@@ -1237,6 +1249,8 @@ function bind() {
   $('shiftButton').addEventListener('click', onShiftButton);
   $('pannenMinus').addEventListener('click', () => onPannen(-1));
   $('pannenPlus').addEventListener('click', () => onPannen(1));
+  $('batterienMinus').addEventListener('click', () => onCount('batterien', null, -1));
+  $('batterienPlus').addEventListener('click', () => onCount('batterien', null, 1));
   $('mitgliederMinus').addEventListener('click', () => onCount('mitglieder', null, -1));
   $('mitgliederPlus').addEventListener('click', () => onCount('mitglieder', null, 1));
   for (const area of ['pannen', 'mitglieder']) {
@@ -1252,7 +1266,10 @@ function bind() {
   }
   $('settingsBarButton').addEventListener('click', () => navigate('settings'));
   $('detailSettings').addEventListener('click', () => navigate('settings'));
-  $('settingsSepa').addEventListener('change', (event) => onSepaToggle(event.target.checked));
+  $('settingsBatterien').addEventListener('change', (event) => saveCategories({ ...store.categories(), batterien: event.target.checked }));
+  $('settingsMitglieder').addEventListener('change', (event) => saveCategories({ ...store.categories(), mitglieder: event.target.checked, mitgliederArten: false }));
+  $('settingsMitgliederGesamt').addEventListener('change', () => saveCategories({ ...store.categories(), mitglieder: true, mitgliederArten: false }));
+  $('settingsMitgliederArten').addEventListener('change', () => saveCategories({ ...store.categories(), mitglieder: true, mitgliederArten: true }));
   $('startEditButton').addEventListener('click', () => openStartDialog(false));
   $('startClose').addEventListener('click', closeStartDialog);
   $('startTimeApply').addEventListener('click', applyStartTime);

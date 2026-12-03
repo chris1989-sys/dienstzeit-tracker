@@ -281,6 +281,9 @@
     <string name="mitglieder_title">Mitgliedschaften heute</string>
     <string name="mitglieder_minus">Eine Mitgliedschaft weniger</string>
     <string name="mitglieder_plus">Eine Mitgliedschaft mehr</string>
+    <string name="batterien_title">Batterien heute</string>
+    <string name="batterien_minus">Eine Batterie weniger</string>
+    <string name="batterien_plus">Eine Batterie mehr</string>
     <string name="counter_hint_detail_running">Antippen, um nach Unterkategorien zu zählen.</string>
     <string name="counter_hint_detail_idle">Antippen für die Aufschlüsselung.</string>
     <string name="counter_open">%1$s: %2$d – Aufschlüsselung öffnen</string>
@@ -293,15 +296,15 @@
     <string name="counts_gone">Diese Schicht gibt es nicht mehr.</string>
     <string name="counts_span">%1$s, %2$s – %3$s Uhr</string>
     <string name="counts_note_pannen">Jede Erfassung zählt automatisch in „Pannen heute“.</string>
-    <string name="counts_note_mitglieder">Jede Erfassung zählt automatisch in „Mitgliedschaften heute“ – SEPA-Lastschriften nicht.</string>
+    <string name="counts_note_mitglieder">Jede Unterkategorie zählt automatisch in „Mitgliedschaften heute“.</string>
     <string name="counts_note_idle">Gezählt wird während eines Dienstes. Ab dem nächsten Dienstbeginn zählt alles wieder von 0.</string>
     <string name="counts_settings">Unterkategorien wählen</string>
     <string name="counts_ohne">Ohne Unterkategorie</string>
     <string name="counts_sepa">SEPA-Lastschrift</string>
-    <string name="counts_sepa_note">zählt nicht zu den Mitgliedschaften</string>
     <string name="counts_off_note">in den Einstellungen nicht angehakt</string>
     <string name="counts_minus">%1$s: eins weniger</string>
     <string name="counts_plus">%1$s: eins mehr</string>
+    <string name="history_batterien">Batterien: %1$d</string>
     <string name="history_mitglieder">Mitgliedschaften: %1$d</string>
     <string name="history_mitglieder_sepa">Mitgliedschaften: %1$d · SEPA: %2$d</string>
     <string name="history_open">%1$s – Aufschlüsselung öffnen</string>
@@ -311,12 +314,13 @@
     <string name="settings_title">Einstellungen</string>
     <string name="settings_pannen_title">Pannen – Unterkategorien</string>
     <string name="settings_pannen_text">Hake an, was du einzeln zählen möchtest. Jede Erfassung zählt automatisch in „Pannen heute“ mit. Ohne Haken zählst du wie bisher nur die Gesamtzahl.</string>
-    <string name="settings_mitglieder_title">Mitgliedschaften – Unterkategorien</string>
-    <string name="settings_mitglieder_text">Jede Erfassung – auch die Upgrades – zählt automatisch in „Mitgliedschaften heute“ mit. Ohne Haken zählst du nur die Gesamtzahl.</string>
-    <string name="settings_extra_title">Zusätzlich</string>
-    <string name="settings_sepa">SEPA-Lastschrift</string>
-    <string name="settings_sepa_note">Eigener Zähler – zählt nicht zu den Mitgliedschaften.</string>
-    <string name="settings_explain">Sobald du in einem Bereich etwas anhakst, zeigt die Startseite dort nur noch die Summe. Ein Tipp darauf öffnet die Aufschlüsselung mit einem Zähler je Unterkategorie – auch in der Historie.</string>
+    <string name="settings_extra_title">Weitere Zähler</string>
+    <string name="settings_batterien">Batterien</string>
+    <string name="settings_mitglieder">Mitgliedschaften</string>
+    <string name="settings_mitglieder_total">Nur Gesamtzahl</string>
+    <string name="settings_mitglieder_arten">Mit Unterkategorien</string>
+    <string name="settings_mitglieder_arten_hint">Kind, Basis/Plus/Premium je Einzel und Partner, Upgrade auf Plus/Premium, dazu SEPA-Lastschrift</string>
+    <string name="settings_explain">Mit Unterkategorien zeigt die Startseite nur die Summe. Ein Tipp darauf öffnet die Aufschlüsselung mit einem Zähler je Unterkategorie – auch in der Historie.</string>
     <string name="settings_sync_on">Deine Auswahl wird in deinem Konto gesichert und gilt auch auf deinen anderen Geräten.</string>
     <string name="settings_sync_off">Nicht angemeldet: Die Auswahl gilt nur auf diesem Handy.</string>
 
@@ -327,7 +331,6 @@
     <string name="cat_fehlfahrt">Fehlfahrt</string>
     <string name="cat_abschleppenPhz">Abschleppen über PHZ</string>
     <string name="cat_blSchutzbrief">B&amp;L Schutzbrief</string>
-    <string name="cat_batterien">Batterien</string>
     <string name="cat_kind">Kind</string>
     <string name="cat_basisEinzel">Basis Einzel</string>
     <string name="cat_basisPartner">Basis Partner</string>
@@ -342,8 +345,8 @@
     <string name="help_start_text">Nach dem Tipp auf „Dienstbeginn“ bist du sofort im Dienst – auch für deine Freunde. Gleichzeitig fragt die App, ab wann dein Dienst zählt: genau jetzt, aufgerundet auf die nächste volle oder halbe Stunde oder abgerundet auf die vorherige.
 
 Für größere Abweichungen – etwa wenn du dich zwei Stunden zu spät angemeldet hast – gibst du die Uhrzeit frei ein. Diese Zeit gilt dann für alles: Prozentanzeige, Hinweise und das automatische Dienstende. Später änderst du sie über „Dienstbeginn ändern“ unter der Uhrzeit.</string>
-    <string name="help_categories_title">Pannen, Mitgliedschaften, Unterkategorien</string>
-    <string name="help_categories_text">Unter Einstellungen (Zahnrad oben) hakst du an, welche Unterkategorien du zählen möchtest – zum Beispiel „Fehlfahrt“ oder „Plus Partner“. Dann zeigt die Startseite nur noch die Summe; ein Tipp darauf öffnet die Aufschlüsselung mit einem Zähler je Unterkategorie. Jede Erfassung zählt automatisch in die Summe mit.
+    <string name="help_categories_title">Pannen, Batterien, Mitgliedschaften</string>
+    <string name="help_categories_text">Unter Einstellungen (Zahnrad oben) hakst du an, welche Unterkategorien der Pannen du zählen möchtest – zum Beispiel „Fehlfahrt“. Dann zeigt die Startseite nur noch die Summe; ein Tipp darauf öffnet die Aufschlüsselung mit einem Zähler je Unterkategorie. Jede Erfassung zählt automatisch in die Summe mit.
 
-SEPA-Lastschriften zählst du zusätzlich, sie gehören nicht zu den Mitgliedschaften. Ohne Haken bleibt alles wie bisher.</string>
+Dort schaltest du auch die Zähler für Batterien und Mitgliedschaften ein – Mitgliedschaften wahlweise nur als Gesamtzahl oder mit Unterkategorien. Ohne Haken bleibt alles wie bisher.</string>
 </resources>

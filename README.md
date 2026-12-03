@@ -40,21 +40,22 @@ Spätere Versionen findet die App selbst („Update verfügbar“) und installie
   Arbeitszeit gehören 30 Minuten Pause dazu (deshalb sind 8 Stunden = 100 %), darüber 45 Minuten.
 - **Automatisches Dienstende** nach 10 Stunden Arbeitszeit – das ist 10:45 Stunden nach
   Dienstbeginn – auch im Hintergrund und bei gesperrtem Display.
-- **Pannen heute** und **Mitgliedschaften heute**: Zähler mit + und −, beginnen bei jedem
-  Dienstbeginn bei 0 und werden mit der Schicht gespeichert.
-- **Unterkategorien (freiwillig):** In den Einstellungen lässt sich anhaken, was einzeln
-  gezählt werden soll – bei Pannen „Weiterfahrt möglich“, „Weiterfahrt beschränkt möglich“,
-  „Keine weiteren Aktionen“, „Selbst geschleppt“, „Fehlfahrt“, „Abschleppen über PHZ“,
-  „B&L Schutzbrief“ und „Batterien“, bei Mitgliedschaften „Kind“, „Basis/Plus/Premium“ jeweils
-  „Einzel“ und „Partner“ sowie „Upgrade auf Plus/Premium“. Jede Erfassung zählt in die Summe
-  mit. Die Startseite zeigt dann nur die Summe; ein Tipp öffnet die Aufschlüsselung mit einem
-  Zähler je Unterkategorie – ebenso in der Historie. Zusätzlich lassen sich SEPA-Lastschriften
-  zählen; sie gehören nicht zur Summe der Mitgliedschaften. Ohne Haken bleibt alles wie bisher.
+- **Pannen heute**: Zähler mit + und −, beginnt bei jedem Dienstbeginn bei 0 und wird mit
+  der Schicht gespeichert.
+- **Batterien heute** und **Mitgliedschaften heute** (freiwillig, je ein Haken in den
+  Einstellungen): eigene Zähler mit + und −; ohne Haken erscheinen sie nicht.
+- **Unterkategorien (freiwillig):** Bei Pannen lässt sich einzeln anhaken, was gezählt werden
+  soll – „Weiterfahrt möglich“, „Weiterfahrt beschränkt möglich“, „Keine weiteren Aktionen“,
+  „Selbst geschleppt“, „Fehlfahrt“, „Abschleppen über PHZ“ und „B&L Schutzbrief“. Mitgliedschaften
+  zählt man wahlweise nur als Gesamtzahl oder mit allen Unterkategorien auf einmal („Kind“,
+  „Basis/Plus/Premium“ jeweils „Einzel“ und „Partner“, „Upgrade auf Plus/Premium“, dazu
+  SEPA-Lastschriften, die nicht zur Summe gehören). Jede Erfassung zählt in die Summe mit. Die
+  Startseite zeigt dann nur die Summe; ein Tipp öffnet die Aufschlüsselung mit einem Zähler je
+  Unterkategorie – ebenso in der Historie. Ohne Haken bleibt alles wie bisher.
 - **Hinweise** bei 50 % („Die Hälfte hast du geschafft, weiter so.“), nach 420 Minuten
   („Nur noch 1 Stunde, gleich ist Feierabend.“) und 8:45 Stunden nach Dienstbeginn
   („Achte auf deine 2. Pause vor der 9. Stunde.“).
-- **Historie** aller Schichten (Datum, Beginn, Ende, Dauer, Pannen, Mitgliedschaften),
-  unbegrenzt gespeichert.
+- **Historie** aller Schichten (Datum, Beginn, Ende, Dauer und Zähler), unbegrenzt gespeichert.
 - **Zuverlässig im Hintergrund**: Vordergrund-Dienst mit Dauerbenachrichtigung, System-Wecker
   als Sicherheitsnetz, Fortsetzen nach einem Neustart des Handys.
 - **Bedienung aus der Benachrichtigung**: Die Dauerbenachrichtigung zeigt den Balken mit dem

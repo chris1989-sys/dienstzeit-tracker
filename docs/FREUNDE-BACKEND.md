@@ -159,6 +159,7 @@ sechsstelliger Freundescode (erste Ziffer nie 0).
                 30 Minuten in der Zukunft)
     pannen      Pannen insgesamt, 0–999
     pannenDetail       davon je Unterkategorie { weiterfahrt: 2, … } – nur Werte ab 1 (optional)
+    batterien          Batterien – eigene Zahl, KEINE Pannen (optional, seit 1.7.1)
     mitglieder         Mitgliedschaften insgesamt, 0–999 (optional, fehlt = 0)
     mitgliederDetail   davon je Unterkategorie (optional)
     sepa               SEPA-Lastschriften – NICHT Teil der Mitgliedschaften (optional)
@@ -169,13 +170,14 @@ sechsstelliger Freundescode (erste Ziffer nie 0).
     start       Dienstbeginn
     end         Dienstende (höchstens 10:45 Stunden nach dem Beginn)
     pannen      Pannen insgesamt, 0–999
-    pannenDetail, mitglieder, mitgliederDetail, sepa   wie unter /shift (optional)
+    pannenDetail, batterien, mitglieder, mitgliederDetail, sepa   wie unter /shift (optional)
     auto        true, wenn automatisch beendet – 10:45 Stunden nach dem Beginn (fehlt sonst)
 
 /settings/<uid>                   Einstellungen, die mit dem Konto wandern – nur der Nutzer selbst
     pannen      { weiterfahrt: true, … }   angehakte Pannen-Unterkategorien (optional)
-    mitglieder  { kind: true, … }          angehakte Mitgliedschafts-Unterkategorien (optional)
-    sepa        true, wenn SEPA-Lastschriften gezählt werden (optional)
+    zaehler     { batterien: true, mitglieder: true }   Zähler auf der Startseite (optional, seit 1.7.1)
+    mitglieder  { kind: true, … }          Mitgliedschaften mit Unterkategorien: alle neun (optional)
+    sepa        true – mit Unterkategorien der Mitgliedschaften (optional)
     updatedAt   Zeit der letzten Änderung (Uhr des Geräts) – die jüngere Änderung gewinnt
 
 /pushState/<uid>         = Zeit   Merkliste des Push-Dienstes („für diesen Dienstbeginn schon
@@ -194,7 +196,15 @@ Schlüssel der Unterkategorien – Pannen: `weiterfahrt`, `weiterfahrtBeschraenk
 `plusPartner`, `premiumEinzel`, `premiumPartner`, `upgradePlus`, `upgradePremium`. Sie
 stehen so in den Regeln, in `core/Tally.kt` und `web/src/tally.js` und dürfen nie
 umbenannt werden. Die Summe einer Unterteilung ist nie größer als die Gesamtzahl (der Rest
-wurde ohne Unterkategorie gezählt); ältere App-Versionen lesen weiterhin nur `pannen`. Die Android-App führt den laufenden Dienst nur auf dem Handy und schreibt
+wurde ohne Unterkategorie gezählt); ältere App-Versionen lesen weiterhin nur `pannen`.
+
+Version 1.7.0 führte Batterien als Pannen-Unterkategorie `batterien` (in `pannen`
+enthalten) und Mitgliedschafts-Unterkategorien und SEPA als einzelne Haken. Die Regeln lassen
+diese Form weiter zu (Geräte, die noch nicht aktualisiert sind); neuere Versionen rechnen sie
+beim Lesen um: `pannenDetail.batterien` zählt als `batterien`, die Pannen werden um diese
+Zahl kleiner, und einzeln angehakte Mitgliedschafts-Unterkategorien (oder SEPA) bedeuten
+„Mitgliedschaften mit Unterkategorien“. Umgekehrt schreiben neuere Versionen bei
+„mit Unterkategorien“ alle neun Haken und `sepa`, sodass 1.7.0 dasselbe anzeigt. Die Android-App führt den laufenden Dienst nur auf dem Handy und schreibt
 `/shift` nicht; sie benutzt von den neuen Pfaden nur `/history`.
 
 `<fid>` ist die Firebase-Installations-Kennung des Geräts – die Adresse, an die FCM zustellt.
@@ -210,9 +220,9 @@ wurde ohne Unterkategorie gezählt); ältere App-Versionen lesen weiterhin nur `
 | `/requests/<code>` | der Inhaber des Codes (ganzer Eingang) | der Inhaber darf den ganzen Eingang leeren |
 | `/requests/<code>/<von>` | der Absender (nur seine eigene Anfrage) | Anlegen: nur der Absender unter seiner `uid`, nur wenn es den Code gibt, er nicht der eigene ist und man mit dem Inhaber noch nicht befreundet ist; `name` und `code` müssen den eigenen Daten entsprechen. Löschen: Absender oder Inhaber. |
 | `/friends/<uid>` | nur der Nutzer | Anlegen: nur wer eine an den **eigenen** Code gerichtete Anfrage des anderen annimmt – und nur beide Richtungen in einem Schritt. Löschen: jede der beiden Seiten, nur beide Richtungen in einem Schritt. |
-| `/shift/<uid>` | nur der Nutzer | nur der Nutzer. `start` höchstens 45 Minuten in der Zukunft und höchstens 11 Stunden alt; `updatedAt` höchstens 30 Minuten vor `start`. Zähler ganze Zahlen von 0 bis 999, Unterkategorien nur bekannte Schlüssel mit Werten ab 1. Feste Liste erlaubter Felder. |
+| `/shift/<uid>` | nur der Nutzer | nur der Nutzer. `start` höchstens 45 Minuten in der Zukunft und höchstens 11 Stunden alt; `updatedAt` höchstens 30 Minuten vor `start`. Zähler (`pannen`, `batterien`, `mitglieder`, `sepa`) ganze Zahlen von 0 bis 999, Unterkategorien nur bekannte Schlüssel mit Werten ab 1. Feste Liste erlaubter Felder. |
 | `/history/<uid>` | nur der Nutzer | nur der Nutzer. Schlüssel aus 13 Ziffern; `end` nicht vor `start`, höchstens 10:45 Stunden danach und höchstens 45 Minuten in der Zukunft; Zähler wie unter `/shift`. Feste Liste erlaubter Felder. |
-| `/settings/<uid>` | nur der Nutzer | nur der Nutzer. `updatedAt` Pflicht; nur bekannte Unterkategorien mit dem Wert `true`. |
+| `/settings/<uid>` | nur der Nutzer | nur der Nutzer. `updatedAt` Pflicht; nur bekannte Unterkategorien und Zähler (`zaehler`: `batterien`, `mitglieder`) mit dem Wert `true`. |
 | `/pushState`, `/shiftPush` | niemand | niemand (nur der Push-Dienst mit Verwaltungszugriff) |
 
 „Bestätigter Freund von X“ heißt in den Regeln immer: `/friends/X/<ich>` **und**

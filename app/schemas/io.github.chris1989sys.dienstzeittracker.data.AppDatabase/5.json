@@ -1,0 +1,109 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 5,
+    "identityHash": "a1031b01e9cf4fe87b7ad5658920b363",
+    "entities": [
+      {
+        "tableName": "shifts",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `startMillis` INTEGER NOT NULL, `endMillis` INTEGER, `pannen` INTEGER NOT NULL, `pannenDetail` TEXT, `batterien` INTEGER NOT NULL DEFAULT 0, `mitglieder` INTEGER NOT NULL DEFAULT 0, `mitgliederDetail` TEXT, `sepa` INTEGER NOT NULL DEFAULT 0, `autoEnded` INTEGER NOT NULL, `notifiedHalf` INTEGER NOT NULL, `notifiedLastHour` INTEGER NOT NULL, `notifiedSecondBreak` INTEGER NOT NULL DEFAULT 0, `backupUid` TEXT)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startMillis",
+            "columnName": "startMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endMillis",
+            "columnName": "endMillis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "pannen",
+            "columnName": "pannen",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pannenDetail",
+            "columnName": "pannenDetail",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "batterien",
+            "columnName": "batterien",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "mitglieder",
+            "columnName": "mitglieder",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "mitgliederDetail",
+            "columnName": "mitgliederDetail",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sepa",
+            "columnName": "sepa",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "autoEnded",
+            "columnName": "autoEnded",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "notifiedHalf",
+            "columnName": "notifiedHalf",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "notifiedLastHour",
+            "columnName": "notifiedLastHour",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "notifiedSecondBreak",
+            "columnName": "notifiedSecondBreak",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "backupUid",
+            "columnName": "backupUid",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'a1031b01e9cf4fe87b7ad5658920b363')"
+    ]
+  }
+}

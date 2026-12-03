@@ -20,8 +20,10 @@ data class Shift(
     val endMillis: Long? = null,
     /** Zähler "Pannen heute" dieser Schicht (Gesamtzahl, Unterkategorien eingeschlossen). */
     val pannen: Int = 0,
-    /** Davon je Unterkategorie, als Text "weiterfahrt:2,batterien:1" (siehe core/Tally). */
+    /** Davon je Unterkategorie, als Text "weiterfahrt:2,fehlfahrt:1" (siehe core/Tally). */
     val pannenDetail: String? = null,
+    /** Batterien – eigene Zahl, keine Pannen (seit 1.7.1; vorher eine Unterkategorie der Pannen). */
+    @ColumnInfo(defaultValue = "0") val batterien: Int = 0,
     /** Zähler "Mitgliedschaften heute" (Gesamtzahl, Unterkategorien eingeschlossen). */
     @ColumnInfo(defaultValue = "0") val mitglieder: Int = 0,
     /** Davon je Unterkategorie. */
@@ -46,7 +48,8 @@ data class Shift(
     fun tally(): Tally = TallyMath.normalize(
         Tally(
             pannen = pannen,
-            pannenDetail = TallyMath.decode(pannenDetail, Categories.PANNEN),
+            pannenDetail = TallyMath.decode(pannenDetail, Categories.PANNEN + Categories.LEGACY_BATTERIEN),
+            batterien = batterien,
             mitglieder = mitglieder,
             mitgliederDetail = TallyMath.decode(mitgliederDetail, Categories.MITGLIEDER),
             sepa = sepa,
@@ -59,6 +62,7 @@ data class Shift(
         return copy(
             pannen = t.pannen,
             pannenDetail = TallyMath.encode(t.pannenDetail),
+            batterien = t.batterien,
             mitglieder = t.mitglieder,
             mitgliederDetail = TallyMath.encode(t.mitgliederDetail),
             sepa = t.sepa,

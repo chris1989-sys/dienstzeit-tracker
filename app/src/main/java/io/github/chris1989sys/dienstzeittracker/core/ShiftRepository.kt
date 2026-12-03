@@ -79,7 +79,7 @@ class ShiftRepository(context: Context, private val dao: ShiftDao) {
         val shift = dao.getActive() ?: return@atomic false
         val next = TallyMath.change(shift.tally(), area, key, delta) ?: return@atomic false
         val stored = shift.withTally(next)
-        dao.setTally(shift.id, stored.pannen, stored.pannenDetail, stored.mitglieder, stored.mitgliederDetail, stored.sepa)
+        dao.setTally(shift.id, stored.pannen, stored.pannenDetail, stored.batterien, stored.mitglieder, stored.mitgliederDetail, stored.sepa)
         true
     }
 

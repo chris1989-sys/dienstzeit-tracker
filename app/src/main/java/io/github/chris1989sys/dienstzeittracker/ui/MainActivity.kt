@@ -118,6 +118,8 @@ class MainActivity : AppCompatActivity() {
         binding.shiftButton.setOnClickListener { onShiftButton() }
         binding.pannenMinus.setOnClickListener { changePannen(-1) }
         binding.pannenPlus.setOnClickListener { changePannen(+1) }
+        binding.batterienMinus.setOnClickListener { changeCount(Area.BATTERIEN, -1) }
+        binding.batterienPlus.setOnClickListener { changeCount(Area.BATTERIEN, +1) }
         binding.mitgliederMinus.setOnClickListener { changeCount(Area.MITGLIEDER, -1) }
         binding.mitgliederPlus.setOnClickListener { changeCount(Area.MITGLIEDER, +1) }
         // Mit Unterkategorien öffnet ein Tipp auf die Karte die Aufschlüsselung.
@@ -300,8 +302,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Zähler-Karte eines Bereichs. Ohne Unterkategorien: − und + wie bisher. Mit Unterkategorien:
-     * nur die Summe; ein Tipp auf die Karte öffnet die Aufschlüsselung.
+     * Zähler-Karte eines Bereichs. Batterien und Mitgliedschaften nur mit Haken in den
+     * Einstellungen. Ohne Unterkategorien: − und + wie bisher. Mit Unterkategorien: nur die Summe;
+     * ein Tipp auf die Karte öffnet die Aufschlüsselung.
      */
     private fun renderCounter(
         area: Area,
@@ -314,6 +317,7 @@ class MainActivity : AppCompatActivity() {
         hint: android.widget.TextView,
         title: Int,
     ) {
+        card.isVisible = categorySettings.shown(area)
         val detail = categorySettings.detailMode(area)
         val value = source?.tally()?.total(area) ?: 0
         count.text = if (detail) "$value ›" else value.toString()
@@ -338,6 +342,10 @@ class MainActivity : AppCompatActivity() {
         renderCounter(
             Area.PANNEN, source, running, binding.pannenCard, binding.pannenCount,
             binding.pannenMinus, binding.pannenPlus, binding.pannenHint, R.string.pannen_title,
+        )
+        renderCounter(
+            Area.BATTERIEN, source, running, binding.batterienCard, binding.batterienCount,
+            binding.batterienMinus, binding.batterienPlus, binding.batterienHint, R.string.batterien_title,
         )
         renderCounter(
             Area.MITGLIEDER, source, running, binding.mitgliederCard, binding.mitgliederCount,

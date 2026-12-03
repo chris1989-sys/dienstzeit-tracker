@@ -1,9 +1,9 @@
-// Zähler mit Unterkategorien, Mitgliedschaften, SEPA – und die Zeitkorrektur beim Dienstbeginn.
+// Zähler mit Unterkategorien, Batterien, Mitgliedschaften, SEPA – und die Zeitkorrektur beim Dienstbeginn.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   readTally, cloudTally, changeTally, uncategorized, detailRows, detailMode, readCategories, cloudCategories,
-  emptyTally, PANNEN_ARTEN, MITGLIEDER_ARTEN,
+  emptyTally, emptyCategories, shown, PANNEN_ARTEN, MITGLIEDER_ARTEN,
 } from '../src/tally.js';
 import {
   startChoices, roundUpHalfHour, roundDownHalfHour, resolveClock, parseClock, checkStart, formatTime, formatDate,
@@ -13,6 +13,7 @@ import { Store } from '../src/store.js';
 import { fakeBackend, device, memoryStorage, T0, MIN, HOUR } from './helpers.js';
 
 const at = (h, m, s = 0, day = 3) => new Date(2026, 11, day, h, m, s).getTime();
+const ALLE_MITGLIEDER = Object.fromEntries(MITGLIEDER_ARTEN.map((art) => [art.key, true]));
 
 // ------------------------------------------------------------------ Zähler
 
@@ -20,15 +21,38 @@ test('Unterkategorien: jede Erfassung zählt in die Gesamtsumme', () => {
   let t = emptyTally();
   t = changeTally(t, 'pannen', 'weiterfahrt', 1);
   t = changeTally(t, 'pannen', 'weiterfahrt', 1);
-  t = changeTally(t, 'pannen', 'batterien', 1);
+  t = changeTally(t, 'pannen', 'blSchutzbrief', 1);
   assert.equal(t.pannen, 3);
-  assert.deepEqual(t.pannenDetail, { weiterfahrt: 2, batterien: 1 });
+  assert.deepEqual(t.pannenDetail, { weiterfahrt: 2, blSchutzbrief: 1 });
   t = changeTally(t, 'pannen', 'weiterfahrt', -1);
   assert.equal(t.pannen, 2);
-  assert.deepEqual(t.pannenDetail, { weiterfahrt: 1, batterien: 1 });
+  assert.deepEqual(t.pannenDetail, { weiterfahrt: 1, blSchutzbrief: 1 });
   assert.equal(changeTally(t, 'pannen', 'fehlfahrt', -1), null, 'nie unter 0');
   assert.equal(changeTally(t, 'pannen', 'kind', 1), null, 'Mitgliedschaft gehört nicht zu den Pannen');
+  assert.equal(changeTally(t, 'pannen', 'batterien', 1), null, 'Batterien sind keine Pannen');
   assert.equal(changeTally(t, 'pannen', 'werkstatt', 1), null);
+});
+
+test('Batterien: eigene Zahl, keine Pannen', () => {
+  let t = emptyTally();
+  t = changeTally(t, 'batterien', null, 1);
+  t = changeTally(t, 'batterien', null, 1);
+  t = changeTally(t, 'pannen', null, 1);
+  assert.deepEqual([t.pannen, t.batterien], [1, 2]);
+  t = changeTally(t, 'batterien', null, -1);
+  assert.equal(t.batterien, 1);
+  assert.equal(changeTally(emptyTally(), 'batterien', null, -1), null);
+  assert.equal(changeTally({ ...emptyTally(), batterien: 999 }, 'batterien', null, 1), null);
+});
+
+test('Version 1.7.0: Batterien unter den Pannen werden umgerechnet', () => {
+  // 5 Pannen, davon 2 Batterien und 1 Fehlfahrt → 3 Pannen (1 Fehlfahrt, 2 ohne Unterkategorie) und 2 Batterien
+  const old = { pannen: 5, pannenDetail: { batterien: 2, fehlfahrt: 1 } };
+  assert.deepEqual(readTally(old), { pannen: 3, pannenDetail: { fehlfahrt: 1 }, batterien: 2, mitglieder: 0, mitgliederDetail: {}, sepa: 0 });
+  assert.deepEqual(cloudTally(old), { pannen: 3, pannenDetail: { fehlfahrt: 1 }, batterien: 2 });
+  assert.deepEqual(readTally(cloudTally(old)), readTally(old), 'einmal umgerechnet bleibt es dabei');
+  assert.equal(readTally({ pannen: 1, pannenDetail: { batterien: 1 }, batterien: 2 }).batterien, 3);
+  assert.equal(readTally({ pannen: 1, pannenDetail: { batterien: 1 } }).pannen, 0);
 });
 
 test('Mitgliedschaften: Unterkategorien inklusive Upgrades zählen mit, SEPA nicht', () => {
@@ -61,37 +85,62 @@ test('Ohne Unterkategorie: einfacher Zähler wie bisher; abziehen hält die Summ
 });
 
 test('Gelesene Zähler werden aufgeräumt; in die Datenbank kommen nur echte Werte', () => {
-  assert.deepEqual(readTally({ pannen: 2 }), { pannen: 2, pannenDetail: {}, mitglieder: 0, mitgliederDetail: {}, sepa: 0 });
-  assert.deepEqual(readTally({ pannen: 1, pannenDetail: { fehlfahrt: 3, werkstatt: 2, keineAktion: 0 }, sepa: -4 }),
-    { pannen: 3, pannenDetail: { fehlfahrt: 3 }, mitglieder: 0, mitgliederDetail: {}, sepa: 0 });
-  assert.deepEqual(cloudTally({ pannen: 0 }), { pannen: 0 });
-  assert.deepEqual(cloudTally({ pannen: 2, pannenDetail: { fehlfahrt: 1 }, mitglieder: 1, mitgliederDetail: { kind: 1 }, sepa: 3 }),
-    { pannen: 2, pannenDetail: { fehlfahrt: 1 }, mitglieder: 1, mitgliederDetail: { kind: 1 }, sepa: 3 });
+  assert.deepEqual(readTally({ pannen: 2 }), { pannen: 2, pannenDetail: {}, batterien: 0, mitglieder: 0, mitgliederDetail: {}, sepa: 0 });
+  assert.deepEqual(readTally({ pannen: 1, pannenDetail: { fehlfahrt: 3, werkstatt: 2, keineAktion: 0 }, sepa: -4, batterien: 1.5 }),
+    { pannen: 3, pannenDetail: { fehlfahrt: 3 }, batterien: 0, mitglieder: 0, mitgliederDetail: {}, sepa: 0 });
+  assert.deepEqual(cloudTally({ pannen: 0, batterien: 0 }), { pannen: 0 });
+  assert.deepEqual(cloudTally({ pannen: 2, pannenDetail: { fehlfahrt: 1 }, batterien: 4, mitglieder: 1, mitgliederDetail: { kind: 1 }, sepa: 3 }),
+    { pannen: 2, pannenDetail: { fehlfahrt: 1 }, batterien: 4, mitglieder: 1, mitgliederDetail: { kind: 1 }, sepa: 3 });
 });
 
-test('Einstellungen: nur bekannte Unterkategorien, in fester Reihenfolge', () => {
-  assert.deepEqual(readCategories(null), { pannen: [], mitglieder: [], sepa: false });
-  assert.deepEqual(readCategories({ pannen: ['batterien', 'weiterfahrt', 'werkstatt'], mitglieder: { kind: true, plusEinzel: false }, sepa: true }),
-    { pannen: ['weiterfahrt', 'batterien'], mitglieder: ['kind'], sepa: true });
-  assert.deepEqual(cloudCategories({ pannen: ['fehlfahrt'], mitglieder: [], sepa: false }, 5), { pannen: { fehlfahrt: true }, updatedAt: 5 });
-  assert.equal(PANNEN_ARTEN.length, 8);
+test('Einstellungen: Pannen einzeln, Batterien und Mitgliedschaften mit je einem Haken', () => {
+  assert.deepEqual(readCategories(null), { pannen: [], batterien: false, mitglieder: false, mitgliederArten: false });
+  assert.deepEqual(readCategories({ pannen: ['fehlfahrt', 'weiterfahrt', 'werkstatt'], batterien: true, mitglieder: true, mitgliederArten: true }),
+    { pannen: ['weiterfahrt', 'fehlfahrt'], batterien: true, mitglieder: true, mitgliederArten: true });
+  assert.equal(readCategories({ mitglieder: false, mitgliederArten: true }).mitgliederArten, false, 'Unterkategorien nur mit Mitgliedschaften');
+  const cloud = cloudCategories({ pannen: ['fehlfahrt'], batterien: true, mitglieder: true, mitgliederArten: true }, 5);
+  assert.deepEqual(cloud, { pannen: { fehlfahrt: true }, zaehler: { batterien: true, mitglieder: true }, mitglieder: ALLE_MITGLIEDER, sepa: true, updatedAt: 5 });
+  assert.deepEqual(readCategories(cloud), { pannen: ['fehlfahrt'], batterien: true, mitglieder: true, mitgliederArten: true });
+  assert.deepEqual(cloudCategories({ mitglieder: true }, 6), { zaehler: { mitglieder: true }, updatedAt: 6 });
+  assert.deepEqual(readCategories({ zaehler: { mitglieder: true }, updatedAt: 6 }), { pannen: [], batterien: false, mitglieder: true, mitgliederArten: false });
+  assert.deepEqual(cloudCategories({}, 7), { updatedAt: 7 });
+  assert.equal(PANNEN_ARTEN.length, 7);
   assert.equal(MITGLIEDER_ARTEN.length, 9);
 });
 
-test('Aufschlüsselung nur, wenn Unterkategorien eingeschaltet sind; sie zeigt alles, was gezählt wurde', () => {
+test('Einstellungen von Version 1.7.0 werden verstanden', () => {
+  assert.deepEqual(readCategories({ pannen: ['batterien', 'weiterfahrt'], mitglieder: ['kind'], sepa: false }),
+    { pannen: ['weiterfahrt'], batterien: true, mitglieder: true, mitgliederArten: true });
+  assert.deepEqual(readCategories({ pannen: [], mitglieder: [], sepa: true }),
+    { pannen: [], batterien: false, mitglieder: true, mitgliederArten: true });
+  assert.deepEqual(readCategories({ pannen: [], mitglieder: [], sepa: false }), emptyCategories(), 'ohne Haken: keine Mitgliedschaften');
+  assert.deepEqual(readCategories({ pannen: { batterien: true }, mitglieder: { plusEinzel: true }, updatedAt: 1 }),
+    { pannen: [], batterien: true, mitglieder: true, mitgliederArten: true });
+});
+
+test('Startseite und Aufschlüsselung richten sich nach den Haken', () => {
   const none = readCategories(null);
+  assert.deepEqual(['pannen', 'batterien', 'mitglieder'].map((c) => shown(none, c)), [true, false, false]);
   assert.equal(detailMode(none, 'pannen'), false);
   assert.equal(detailMode(none, 'mitglieder'), false);
-  assert.equal(detailMode({ sepa: true }, 'mitglieder'), true, 'SEPA allein reicht für die Aufschlüsselung');
-  const categories = { pannen: ['weiterfahrt', 'fehlfahrt'], mitglieder: [], sepa: true };
-  const t = { pannen: 4, pannenDetail: { weiterfahrt: 1, batterien: 1 }, mitglieder: 2, sepa: 1 };
+  const gesamt = { pannen: [], batterien: true, mitglieder: true, mitgliederArten: false };
+  assert.deepEqual(['pannen', 'batterien', 'mitglieder'].map((c) => shown(gesamt, c)), [true, true, true]);
+  assert.equal(detailMode(gesamt, 'mitglieder'), false, 'nur Gesamtzahl: nichts zum Antippen');
+  assert.equal(detailMode(gesamt, 'batterien'), false);
+  const categories = { pannen: ['weiterfahrt', 'fehlfahrt'], batterien: false, mitglieder: true, mitgliederArten: true };
+  const t = { pannen: 4, pannenDetail: { weiterfahrt: 1, blSchutzbrief: 1 }, mitglieder: 3, mitgliederDetail: { kind: 1 }, sepa: 1 };
   assert.deepEqual(detailRows(t, categories, 'pannen').map((r) => [r.label, r.value, r.off]), [
     ['Weiterfahrt möglich', 1, false],
     ['Fehlfahrt', 0, false],
-    ['Batterien', 1, true], // ausgeschaltet, aber in dieser Schicht gezählt
+    ['B&L Schutzbrief', 1, true], // ausgeschaltet, aber in dieser Schicht gezählt
     ['Ohne Unterkategorie', 2, false],
   ]);
-  assert.deepEqual(detailRows(t, categories, 'mitglieder').map((r) => [r.kind, r.value]), [['ohne', 2], ['sepa', 1]]);
+  const rows = detailRows(t, categories, 'mitglieder');
+  assert.equal(rows.filter((r) => r.kind === 'art').length, 9, 'alle neun auf einmal');
+  assert.deepEqual(rows.slice(-2).map((r) => [r.kind, r.value]), [['ohne', 2], ['sepa', 1]]);
+  // Mitgliedschaften wieder ohne Unterkategorien: in alten Schichten bleibt alles sichtbar
+  const old = detailRows(t, { mitglieder: true }, 'mitglieder');
+  assert.deepEqual(old.map((r) => [r.kind, r.value, r.off]), [['art', 1, true], ['ohne', 2, false], ['sepa', 1, true]]);
 });
 
 // ------------------------------------------------------------------ Zeitkorrektur
@@ -176,11 +225,12 @@ test('Dienstende und „Rückgängig“ behalten alle Zähler', () => {
   store.changeCount('pannen', 'fehlfahrt', 1, T0 + MIN);
   store.changeCount('mitglieder', 'premiumPartner', 1, T0 + 2 * MIN);
   store.changeCount('sepa', null, 1, T0 + 3 * MIN);
+  store.changeCount('batterien', null, 1, T0 + 4 * MIN);
   const entry = store.endShift(T0 + 5 * HOUR);
-  assert.deepEqual([entry.pannen, entry.pannenDetail, entry.mitglieder, entry.mitgliederDetail, entry.sepa],
-    [1, { fehlfahrt: 1 }, 1, { premiumPartner: 1 }, 1]);
+  assert.deepEqual([entry.pannen, entry.pannenDetail, entry.batterien, entry.mitglieder, entry.mitgliederDetail, entry.sepa],
+    [1, { fehlfahrt: 1 }, 1, 1, { premiumPartner: 1 }, 1]);
   assert.deepEqual(store.dirtyHistory()[String(T0)], {
-    start: T0, end: T0 + 5 * HOUR, pannen: 1, pannenDetail: { fehlfahrt: 1 }, mitglieder: 1, mitgliederDetail: { premiumPartner: 1 }, sepa: 1,
+    start: T0, end: T0 + 5 * HOUR, pannen: 1, pannenDetail: { fehlfahrt: 1 }, batterien: 1, mitglieder: 1, mitgliederDetail: { premiumPartner: 1 }, sepa: 1,
   });
   store.undoEnd(T0, T0 + 5 * HOUR + 1000);
   assert.equal(store.state.shift.mitglieder, 1);
@@ -192,12 +242,12 @@ test('Einstellungen: jüngere Änderung gewinnt, fehlende im Konto werden wieder
   assert.equal(store.cloudCategories(), null, 'nie etwas gewählt: nichts hochzuladen');
   store.setCategories({ pannen: ['fehlfahrt'] }, 1000);
   assert.deepEqual(store.cloudCategories(), { pannen: { fehlfahrt: true }, updatedAt: 1000 });
-  store.applyRemoteCategories({ mitglieder: { kind: true }, updatedAt: 900 }); // älter: bleibt
-  assert.deepEqual(store.categories(), { pannen: ['fehlfahrt'], mitglieder: [], sepa: false });
+  store.applyRemoteCategories({ zaehler: { batterien: true }, updatedAt: 900 }); // älter: bleibt
+  assert.deepEqual(store.categories(), { pannen: ['fehlfahrt'], batterien: false, mitglieder: false, mitgliederArten: false });
   store.confirmCategories(store.cloudCategories());
   assert.equal(store.state.categories.dirty, false);
-  store.applyRemoteCategories({ mitglieder: { kind: true }, sepa: true, updatedAt: 2000 }); // jünger: gewinnt
-  assert.deepEqual(store.categories(), { pannen: [], mitglieder: ['kind'], sepa: true });
+  store.applyRemoteCategories({ zaehler: { mitglieder: true }, mitglieder: ALLE_MITGLIEDER, sepa: true, updatedAt: 2000 }); // jünger: gewinnt
+  assert.deepEqual(store.categories(), { pannen: [], batterien: false, mitglieder: true, mitgliederArten: true });
   assert.equal(store.state.categories.dirty, false);
   store.applyRemoteCategories(null); // im Konto verschwunden (z. B. Konto neu angelegt)
   assert.equal(store.state.categories.dirty, true);
@@ -212,17 +262,18 @@ test('Abgleich: Zähler stehen im laufenden Dienst und in der Sicherung; Einstel
   phone.sync.setUser('anna');
   await phone.sync.flush();
 
-  phone.store.setCategories({ pannen: ['weiterfahrt', 'batterien'], mitglieder: ['kind'], sepa: true }, T0);
+  phone.store.setCategories({ pannen: ['weiterfahrt'], batterien: true, mitglieder: true, mitgliederArten: true }, T0);
   phone.store.startShift(T0);
   phone.store.correctStart(T0 - 30 * MIN, T0 + 1000);
-  phone.store.changeCount('pannen', 'batterien', 1, T0 + MIN);
+  phone.store.changeCount('pannen', 'weiterfahrt', 1, T0 + MIN);
+  phone.store.changeCount('batterien', null, 1, T0 + MIN + 1000);
   phone.store.changeCount('mitglieder', 'kind', 1, T0 + 2 * MIN);
   phone.store.changeCount('sepa', null, 1, T0 + 3 * MIN);
   phone.clock.now = T0 + 3 * MIN;
   await phone.sync.flush();
-  assert.deepEqual(backend.read('settings/anna'), { pannen: { weiterfahrt: true, batterien: true }, mitglieder: { kind: true }, sepa: true, updatedAt: T0 });
+  assert.deepEqual(backend.read('settings/anna'), { pannen: { weiterfahrt: true }, zaehler: { batterien: true, mitglieder: true }, mitglieder: ALLE_MITGLIEDER, sepa: true, updatedAt: T0 });
   assert.deepEqual(backend.read('shift/anna'), {
-    start: T0 - 30 * MIN, pannen: 1, pannenDetail: { batterien: 1 }, mitglieder: 1, mitgliederDetail: { kind: 1 }, sepa: 1, updatedAt: T0 + 3 * MIN,
+    start: T0 - 30 * MIN, pannen: 1, pannenDetail: { weiterfahrt: 1 }, batterien: 1, mitglieder: 1, mitgliederDetail: { kind: 1 }, sepa: 1, updatedAt: T0 + 3 * MIN,
   });
 
   // zweites Gerät: bekommt Einstellungen und den laufenden Dienst samt Zählern
@@ -230,15 +281,16 @@ test('Abgleich: Zähler stehen im laufenden Dienst und in der Sicherung; Einstel
   laptop.clock.now = T0 + 4 * MIN;
   laptop.sync.setUser('anna');
   await laptop.sync.flush();
-  assert.deepEqual(laptop.store.categories(), { pannen: ['weiterfahrt', 'batterien'], mitglieder: ['kind'], sepa: true });
+  assert.deepEqual(laptop.store.categories(), { pannen: ['weiterfahrt'], batterien: true, mitglieder: true, mitgliederArten: true });
   assert.equal(laptop.store.state.shift.start, T0 - 30 * MIN);
   assert.equal(laptop.store.state.shift.sepa, 1);
+  assert.equal(laptop.store.state.shift.batterien, 1);
 
   phone.store.endShift(T0 + 7 * HOUR);
   phone.clock.now = T0 + 7 * HOUR;
   await phone.sync.flush();
   assert.deepEqual(backend.read('history/anna/' + (T0 - 30 * MIN)), {
-    start: T0 - 30 * MIN, end: T0 + 7 * HOUR, pannen: 1, pannenDetail: { batterien: 1 }, mitglieder: 1, mitgliederDetail: { kind: 1 }, sepa: 1,
+    start: T0 - 30 * MIN, end: T0 + 7 * HOUR, pannen: 1, pannenDetail: { weiterfahrt: 1 }, batterien: 1, mitglieder: 1, mitgliederDetail: { kind: 1 }, sepa: 1,
   });
   // neues Gerät nach Neuinstallation: Historie samt Aufschlüsselung kommt zurück
   const fresh = device(backend);
@@ -246,7 +298,23 @@ test('Abgleich: Zähler stehen im laufenden Dienst und in der Sicherung; Einstel
   fresh.sync.setUser('anna');
   await fresh.sync.flush();
   assert.deepEqual(fresh.store.historyList()[0].mitgliederDetail, { kind: 1 });
-  assert.equal(fresh.store.categories().sepa, true);
+  assert.equal(fresh.store.historyList()[0].batterien, 1);
+  assert.equal(fresh.store.categories().mitgliederArten, true);
+});
+
+test('Abgleich: Schichten und Einstellungen von Version 1.7.0 (Batterien unter den Pannen)', async () => {
+  const backend = fakeBackend();
+  const start = T0 - 30 * HOUR;
+  backend.write('history/anna/' + start, { start, end: start + 8 * HOUR, pannen: 4, pannenDetail: { batterien: 1, fehlfahrt: 2 } });
+  backend.write('settings/anna', { pannen: { batterien: true, fehlfahrt: true }, updatedAt: T0 - HOUR });
+  const d = device(backend);
+  d.clock.now = T0;
+  d.sync.setUser('anna');
+  await d.sync.flush();
+  const entry = d.store.historyList()[0];
+  assert.deepEqual([entry.pannen, entry.pannenDetail, entry.batterien], [3, { fehlfahrt: 2 }, 1]);
+  assert.deepEqual(d.store.categories(), { pannen: ['fehlfahrt'], batterien: true, mitglieder: false, mitgliederArten: false });
+  assert.equal(d.sync.pending(), false, 'nichts erneut hochzuladen');
 });
 
 test('Abgleich: Einstellungen ohne Netz geändert – werden mit der Uhrzeit der Änderung nachgeliefert', async () => {

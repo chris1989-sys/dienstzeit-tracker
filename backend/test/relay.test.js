@@ -497,6 +497,7 @@ test('Automatisches Dienstende: Unterkategorien, Mitgliedschaften und SEPA wande
     mitglieder: 2,
     mitgliederDetail: { plusPartner: 2 },
     sepa: 1,
+    batterien: 4,
   };
   const value = await webUser(start, { ...tally, updatedAt: start + HOUR });
   const messaging = fakeMessaging();
@@ -510,7 +511,10 @@ test('Automatisches Dienstende: Unterkategorien, Mitgliedschaften und SEPA wande
 
 test('Zaehler fuer die Sicherung: nur gueltige Werte, leere fallen weg', () => {
   assert.deepStrictEqual(tallyOf({ pannen: 0 }), {});
-  assert.deepStrictEqual(tallyOf({ mitglieder: 0, sepa: 0, pannenDetail: {}, mitgliederDetail: { kind: 0 } }), {});
+  assert.deepStrictEqual(tallyOf({ mitglieder: 0, sepa: 0, batterien: 0, pannenDetail: {}, mitgliederDetail: { kind: 0 } }), {});
+  assert.deepStrictEqual(tallyOf({ batterien: 3 }), { batterien: 3 });
+  assert.deepStrictEqual(tallyOf({ batterien: 1000 }), {});
+  assert.deepStrictEqual(tallyOf({ batterien: '3' }), {});
   assert.deepStrictEqual(
     tallyOf({ pannenDetail: { fehlfahrt: 2, werkstatt: 4, phz: 1, batterien: 1.5 }, mitglieder: 1000, sepa: 2, mitgliederDetail: { kind: 1, weiterfahrt: 1 } }),
     { pannenDetail: { fehlfahrt: 2 }, sepa: 2, mitgliederDetail: { kind: 1 } },

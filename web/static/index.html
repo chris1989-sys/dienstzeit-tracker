@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Dienstzeit Tracker</title>
-  <meta name="description" content="Dienstzeit im Blick: Prozentbalken, Pannen- und Mitgliedschafts-Zähler, Historie mit Sicherung und Freunde im Dienst.">
+  <meta name="description" content="Dienstzeit im Blick: Prozentbalken, Zähler für Pannen, Batterien und Mitgliedschaften, Historie mit Sicherung und Freunde im Dienst.">
   <meta name="theme-color" content="#1F2A37">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -89,7 +89,8 @@
 
       <button id="shiftButton" class="shift-button" type="button">Dienstbeginn</button>
 
-      <!-- Zähler: ohne Unterkategorien mit − und +, sonst nur die Summe – ein Tipp öffnet die Aufschlüsselung -->
+      <!-- Zähler: ohne Unterkategorien mit − und +, sonst nur die Summe – ein Tipp öffnet die Aufschlüsselung.
+           Batterien und Mitgliedschaften erscheinen nur mit Haken in den Einstellungen. -->
       <div id="pannenCard" class="card counter-card" data-area="pannen">
         <h2>Pannen heute</h2>
         <div class="counter">
@@ -100,7 +101,17 @@
         <p id="pannenHint" class="small center">Zählt ab dem nächsten Dienstbeginn wieder von 0.</p>
       </div>
 
-      <div id="mitgliederCard" class="card counter-card" data-area="mitglieder">
+      <div id="batterienCard" class="card counter-card" data-area="batterien" hidden>
+        <h2>Batterien heute</h2>
+        <div class="counter">
+          <button id="batterienMinus" class="round-button" type="button" aria-label="Eine Batterie weniger" disabled>−</button>
+          <span id="batterienCount" class="counter-value" aria-live="polite">0</span>
+          <button id="batterienPlus" class="round-button" type="button" aria-label="Eine Batterie mehr" disabled>+</button>
+        </div>
+        <p id="batterienHint" class="small center">Zählt ab dem nächsten Dienstbeginn wieder von 0.</p>
+      </div>
+
+      <div id="mitgliederCard" class="card counter-card" data-area="mitglieder" hidden>
         <h2>Mitgliedschaften heute</h2>
         <div class="counter">
           <button id="mitgliederMinus" class="round-button" type="button" aria-label="Eine Mitgliedschaft weniger" disabled>−</button>
@@ -164,13 +175,17 @@
         <div id="settingsPannen" class="checks"></div>
       </div>
       <div class="card">
-        <h2>Mitgliedschaften – Unterkategorien</h2>
-        <p class="small">Jede Erfassung – auch die Upgrades – zählt automatisch in „Mitgliedschaften heute“ mit. Ohne Haken zählst du nur die Gesamtzahl.</p>
-        <div id="settingsMitglieder" class="checks"></div>
-        <h3>Zusätzlich</h3>
-        <label class="check"><input id="settingsSepa" type="checkbox"><span>SEPA-Lastschrift<span class="small muted block">eigener Zähler – zählt nicht zu den Mitgliedschaften</span></span></label>
+        <h2>Weitere Zähler</h2>
+        <div class="checks">
+          <label class="check"><input id="settingsBatterien" type="checkbox"><span>Batterien</span></label>
+          <label class="check"><input id="settingsMitglieder" type="checkbox"><span>Mitgliedschaften</span></label>
+        </div>
+        <div id="settingsMitgliederArt" class="checks sub" role="radiogroup" aria-label="Mitgliedschaften zählen" hidden>
+          <label class="check"><input id="settingsMitgliederGesamt" type="radio" name="mitgliederArt"><span>Nur Gesamtzahl</span></label>
+          <label class="check"><input id="settingsMitgliederArten" type="radio" name="mitgliederArt"><span>Mit Unterkategorien<span class="small muted block">Kind, Basis/Plus/Premium je Einzel und Partner, Upgrade auf Plus/Premium, dazu SEPA-Lastschrift</span></span></label>
+        </div>
       </div>
-      <p class="small muted">Sobald du in einem Bereich etwas anhakst, zeigt die Startseite dort nur noch die Summe. Ein Tipp darauf öffnet die Aufschlüsselung mit einem Zähler je Unterkategorie – auch in der Historie.</p>
+      <p class="small muted">Mit Unterkategorien zeigt die Startseite nur die Summe. Ein Tipp darauf öffnet die Aufschlüsselung mit einem Zähler je Unterkategorie – auch in der Historie.</p>
       <p id="settingsSync" class="small muted"></p>
     </section>
 
@@ -274,7 +289,7 @@
       <div class="card">
         <h2>Sicherung der Historie</h2>
         <p id="backupState"></p>
-        <p class="small">Jede abgeschlossene Schicht (Beginn, Ende, Pannen, Mitgliedschaften samt Unterkategorien und SEPA) wird zusätzlich in deinem Konto gesichert, ebenso deine Auswahl der Unterkategorien. Meldest du dich auf einem neuen Gerät an – in dieser Web-App oder in der Android-App –, kommt die Historie von selbst zurück.</p>
+        <p class="small">Jede abgeschlossene Schicht (Beginn, Ende und alle Zähler) wird zusätzlich in deinem Konto gesichert, ebenso deine Einstellungen. Meldest du dich auf einem neuen Gerät an – in dieser Web-App oder in der Android-App –, kommt die Historie von selbst zurück.</p>
       </div>
 
       <div class="card">
@@ -290,7 +305,7 @@
         <ul class="small bullets">
           <li>eine anonyme Kennnummer deines Google-Kontos – keine E-Mail-Adresse, kein Name, kein Profilbild</li>
           <li>dein laufender Dienst (Beginn und Zähler) und die Sicherung deiner abgeschlossenen Schichten – für andere Nutzer nicht lesbar</li>
-          <li>deine Einstellungen: welche Unterkategorien du zählst</li>
+          <li>deine Einstellungen: welche Zähler und Unterkategorien du nutzt</li>
           <li>für Benachrichtigungen eine Geräte-Kennung dieses Browsers</li>
           <li>falls du „Freunde im Dienst“ einrichtest: dein Freundescode, dein Anzeigename, deine Freundschaften und offenen Anfragen sowie dein Status „im Dienst“ mit Dienstbeginn – nur solange du im Dienst und für Freunde sichtbar bist</li>
         </ul>
@@ -315,8 +330,9 @@
         <p class="small">Nach dem Tipp auf „Dienstbeginn“ bist du sofort im Dienst – auch für deine Freunde. Gleichzeitig fragt die App, ab wann dein Dienst zählt: genau jetzt, aufgerundet auf die nächste volle oder halbe Stunde oder abgerundet auf die vorherige. Für größere Abweichungen – etwa wenn du dich zwei Stunden zu spät angemeldet hast – gibst du die Uhrzeit frei ein. Diese Zeit gilt dann für alles: Prozentanzeige, Hinweise und das automatische Dienstende. Später änderst du sie über „Dienstbeginn ändern“ unter der Uhrzeit.</p>
       </div>
       <div class="card">
-        <h2>Pannen, Mitgliedschaften, Unterkategorien</h2>
-        <p class="small">Unter Einstellungen (Zahnrad oben) hakst du an, welche Unterkategorien du zählen möchtest – zum Beispiel „Fehlfahrt“ oder „Plus Partner“. Dann zeigt die Startseite nur noch die Summe; ein Tipp darauf öffnet die Aufschlüsselung mit einem Zähler je Unterkategorie. Jede Erfassung zählt automatisch in die Summe mit. SEPA-Lastschriften zählst du zusätzlich, sie gehören nicht zu den Mitgliedschaften. Ohne Haken bleibt alles wie bisher.</p>
+        <h2>Pannen, Batterien, Mitgliedschaften</h2>
+        <p class="small">Unter Einstellungen (Zahnrad oben) hakst du an, welche Unterkategorien der Pannen du zählen möchtest – zum Beispiel „Fehlfahrt“. Dann zeigt die Startseite nur noch die Summe; ein Tipp darauf öffnet die Aufschlüsselung mit einem Zähler je Unterkategorie. Jede Erfassung zählt automatisch in die Summe mit.</p>
+        <p class="small">Dort schaltest du auch die Zähler für Batterien und Mitgliedschaften ein – Mitgliedschaften wahlweise nur als Gesamtzahl oder mit Unterkategorien. Ohne Haken bleibt alles wie bisher.</p>
       </div>
       <div class="card">
         <h2>Internet nötig</h2>

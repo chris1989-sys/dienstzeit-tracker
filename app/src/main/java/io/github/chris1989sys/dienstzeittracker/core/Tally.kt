@@ -1,12 +1,13 @@
 package io.github.chris1989sys.dienstzeittracker.core
 
 /**
- * Bereiche mit Zählern: Pannen und Mitgliedschaften (jeweils mit Gesamtzahl und frei wählbaren
- * Unterkategorien) sowie SEPA-Lastschriften – eine eigene Zahl, die NICHT zu den
- * Mitgliedschaften zählt.
+ * Zähler einer Schicht: Pannen und Mitgliedschaften (jeweils mit Gesamtzahl und auf Wunsch mit
+ * Unterkategorien), Batterien (eigene Zahl, keine Pannen) sowie SEPA-Lastschriften – eine eigene
+ * Zahl, die NICHT zu den Mitgliedschaften zählt.
  */
 enum class Area(val key: String) {
     PANNEN("pannen"),
+    BATTERIEN("batterien"),
     MITGLIEDER("mitglieder"),
     SEPA("sepa");
 
@@ -22,17 +23,20 @@ enum class Area(val key: String) {
 object Categories {
     val PANNEN = listOf(
         "weiterfahrt", "weiterfahrtBeschraenkt", "keineAktion", "selbstGeschleppt",
-        "fehlfahrt", "abschleppenPhz", "blSchutzbrief", "batterien",
+        "fehlfahrt", "abschleppenPhz", "blSchutzbrief",
     )
     val MITGLIEDER = listOf(
         "kind", "basisEinzel", "basisPartner", "plusEinzel", "plusPartner",
         "premiumEinzel", "premiumPartner", "upgradePlus", "upgradePremium",
     )
 
+    /** Bis Version 1.7.0 eine Unterkategorie der Pannen, seither eine eigene Zahl. */
+    const val LEGACY_BATTERIEN = "batterien"
+
     fun of(area: Area): List<String> = when (area) {
         Area.PANNEN -> PANNEN
         Area.MITGLIEDER -> MITGLIEDER
-        Area.SEPA -> emptyList()
+        Area.BATTERIEN, Area.SEPA -> emptyList()
     }
 }
 
@@ -43,12 +47,14 @@ object Categories {
 data class Tally(
     val pannen: Int = 0,
     val pannenDetail: Map<String, Int> = emptyMap(),
+    val batterien: Int = 0,
     val mitglieder: Int = 0,
     val mitgliederDetail: Map<String, Int> = emptyMap(),
     val sepa: Int = 0,
 ) {
     fun total(area: Area): Int = when (area) {
         Area.PANNEN -> pannen
+        Area.BATTERIEN -> batterien
         Area.MITGLIEDER -> mitglieder
         Area.SEPA -> sepa
     }
@@ -56,37 +62,57 @@ data class Tally(
     fun detail(area: Area): Map<String, Int> = when (area) {
         Area.PANNEN -> pannenDetail
         Area.MITGLIEDER -> mitgliederDetail
-        Area.SEPA -> emptyMap()
+        Area.BATTERIEN, Area.SEPA -> emptyMap()
     }
 }
 
-/** Welche Unterkategorien jemand zählt (Einstellungen). */
+/**
+ * Einstellungen: welche Pannen-Unterkategorien jemand zählt, ob die Startseite Batterien und
+ * Mitgliedschaften zeigt und ob Mitgliedschaften nach Unterkategorien gezählt werden (alle neun
+ * auf einmal, dazu SEPA). Ohne Haken bleibt alles wie vor Version 1.7.
+ */
 data class CategorySettings(
     val pannen: List<String> = emptyList(),
-    val mitglieder: List<String> = emptyList(),
-    val sepa: Boolean = false,
+    val batterien: Boolean = false,
+    val mitglieder: Boolean = false,
+    val mitgliederArten: Boolean = false,
 ) {
+    /** Eingeschaltete Unterkategorien eines Bereichs. */
     fun enabled(area: Area): List<String> = when (area) {
         Area.PANNEN -> pannen
+        Area.MITGLIEDER -> if (mitgliederArten) Categories.MITGLIEDER else emptyList()
+        Area.BATTERIEN, Area.SEPA -> emptyList()
+    }
+
+    /** Zeigt die Startseite diesen Zähler? Pannen immer, Batterien und Mitgliedschaften nur mit Haken. */
+    fun shown(area: Area): Boolean = when (area) {
+        Area.PANNEN -> true
+        Area.BATTERIEN -> batterien
         Area.MITGLIEDER -> mitglieder
-        Area.SEPA -> emptyList()
+        Area.SEPA -> mitgliederArten
     }
 
     /**
      * Wird in diesem Bereich nach Unterkategorien gezählt? Dann zeigt die Startseite nur die
-     * Summe, und ein Tipp darauf öffnet die Aufschlüsselung. (Bei Mitgliedschaften zählt SEPA mit.)
+     * Summe, und ein Tipp darauf öffnet die Aufschlüsselung. (Bei Mitgliedschaften mit SEPA.)
      */
     fun detailMode(area: Area): Boolean = when (area) {
         Area.PANNEN -> pannen.isNotEmpty()
-        Area.MITGLIEDER, Area.SEPA -> mitglieder.isNotEmpty() || sepa
+        Area.MITGLIEDER, Area.SEPA -> mitgliederArten
+        Area.BATTERIEN -> false
     }
 
     companion object {
-        /** Nur bekannte Unterkategorien, in fester Reihenfolge. */
-        fun of(pannen: Collection<String>, mitglieder: Collection<String>, sepa: Boolean) = CategorySettings(
-            Categories.PANNEN.filter { it in pannen },
-            Categories.MITGLIEDER.filter { it in mitglieder },
-            sepa,
+        /**
+         * Nur bekannte Unterkategorien, in fester Reihenfolge. Version 1.7.0 führte „Batterien“
+         * als Pannen-Unterkategorie – so angehakt, schaltet es den Zähler für Batterien ein.
+         * Unterkategorien der Mitgliedschaften gibt es nur zusammen mit den Mitgliedschaften.
+         */
+        fun of(pannen: Collection<String>, batterien: Boolean, mitglieder: Boolean, mitgliederArten: Boolean) = CategorySettings(
+            pannen = Categories.PANNEN.filter { it in pannen },
+            batterien = batterien || Categories.LEGACY_BATTERIEN in pannen,
+            mitglieder = mitglieder || mitgliederArten,
+            mitgliederArten = mitgliederArten,
         )
     }
 }
@@ -110,13 +136,20 @@ object TallyMath {
         return out
     }
 
-    /** Aufräumen: Unbekanntes fällt weg; ist eine Unterteilung größer als ihre Gesamtzahl, gilt sie. */
+    /**
+     * Aufräumen: Unbekanntes fällt weg; ist eine Unterteilung größer als ihre Gesamtzahl, gilt sie.
+     * Batterien, die Version 1.7.0 als Unterkategorie der Pannen gezählt hat (in der Summe
+     * enthalten), werden umgerechnet: Sie zählen als Batterien, die Pannen werden kleiner.
+     */
     fun normalize(t: Tally): Tally {
+        val legacy = t.pannenDetail[Categories.LEGACY_BATTERIEN]?.takeIf { it in 1..COUNT_MAX } ?: 0
         val pannenDetail = cleanDetail(t.pannenDetail, Categories.PANNEN)
         val mitgliederDetail = cleanDetail(t.mitgliederDetail, Categories.MITGLIEDER)
+        val pannen = (t.pannen.coerceIn(0, COUNT_MAX) - legacy).coerceAtLeast(0)
         return Tally(
-            pannen = maxOf(t.pannen.coerceIn(0, COUNT_MAX), pannenDetail.values.sum()).coerceAtMost(COUNT_MAX),
+            pannen = maxOf(pannen, pannenDetail.values.sum()).coerceAtMost(COUNT_MAX),
             pannenDetail = pannenDetail,
+            batterien = (t.batterien.coerceIn(0, COUNT_MAX) + legacy).coerceAtMost(COUNT_MAX),
             mitglieder = maxOf(t.mitglieder.coerceIn(0, COUNT_MAX), mitgliederDetail.values.sum()).coerceAtMost(COUNT_MAX),
             mitgliederDetail = mitgliederDetail,
             sepa = t.sepa.coerceIn(0, COUNT_MAX),
@@ -136,9 +169,12 @@ object TallyMath {
     fun change(value: Tally, area: Area, key: String?, delta: Int): Tally? {
         val t = normalize(value)
         if (delta != 1 && delta != -1) return null
-        if (area == Area.SEPA) {
-            val next = (t.sepa + delta).coerceIn(0, COUNT_MAX)
-            return if (next == t.sepa) null else t.copy(sepa = next)
+        if (area == Area.SEPA || area == Area.BATTERIEN) {
+            if (key != null) return null
+            val current = t.total(area)
+            val next = (current + delta).coerceIn(0, COUNT_MAX)
+            if (next == current) return null
+            return if (area == Area.SEPA) t.copy(sepa = next) else t.copy(batterien = next)
         }
         val keys = Categories.of(area)
         val detail = LinkedHashMap(t.detail(area))
@@ -171,7 +207,7 @@ object TallyMath {
         return when (area) {
             Area.PANNEN -> t.copy(pannen = total, pannenDetail = ordered)
             Area.MITGLIEDER -> t.copy(mitglieder = total, mitgliederDetail = ordered)
-            Area.SEPA -> t
+            Area.BATTERIEN, Area.SEPA -> t
         }
     }
 
@@ -190,13 +226,14 @@ object TallyMath {
         }
         val rest = uncategorized(t, area)
         if (rest > 0 || on.isEmpty()) rows += Row(Row.Kind.OHNE, null, rest, off = false)
-        if (area == Area.MITGLIEDER && (settings.sepa || t.sepa > 0)) rows += Row(Row.Kind.SEPA, null, t.sepa, off = !settings.sepa)
+        val sepaOn = settings.detailMode(Area.MITGLIEDER)
+        if (area == Area.MITGLIEDER && (sepaOn || t.sepa > 0)) rows += Row(Row.Kind.SEPA, null, t.sepa, off = !sepaOn)
         return rows
     }
 
     // ------------------------------------------------------------- Ablage in der Datenbank des Handys
 
-    /** Unterteilung als Text für die Datenbank des Handys: "weiterfahrt:2,batterien:1" (leer = null). */
+    /** Unterteilung als Text für die Datenbank des Handys: "weiterfahrt:2,fehlfahrt:1" (leer = null). */
     fun encode(detail: Map<String, Int>): String? =
         detail.filterValues { it > 0 }.entries.joinToString(",") { "${it.key}:${it.value}" }.ifEmpty { null }
 

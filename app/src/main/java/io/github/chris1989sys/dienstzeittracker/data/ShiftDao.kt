@@ -34,10 +34,10 @@ interface ShiftDao {
 
     /** Alle Zähler des laufenden Dienstes auf einmal setzen (Regeln in core/Tally). */
     @Query(
-        "UPDATE shifts SET pannen = :pannen, pannenDetail = :pannenDetail, mitglieder = :mitglieder, " +
-            "mitgliederDetail = :mitgliederDetail, sepa = :sepa WHERE id = :id AND endMillis IS NULL"
+        "UPDATE shifts SET pannen = :pannen, pannenDetail = :pannenDetail, batterien = :batterien, " +
+            "mitglieder = :mitglieder, mitgliederDetail = :mitgliederDetail, sepa = :sepa WHERE id = :id AND endMillis IS NULL"
     )
-    suspend fun setTally(id: Long, pannen: Int, pannenDetail: String?, mitglieder: Int, mitgliederDetail: String?, sepa: Int)
+    suspend fun setTally(id: Long, pannen: Int, pannenDetail: String?, batterien: Int, mitglieder: Int, mitgliederDetail: String?, sepa: Int)
 
     /** Offiziellen Dienstbeginn des laufenden Dienstes festlegen – samt neu bewerteter Hinweise. */
     @Query(
@@ -78,7 +78,7 @@ interface ShiftDao {
     /** Sicherung vermerken – nur wenn die Schicht noch so dasteht, wie sie hochgeladen wurde. */
     @Query(
         "UPDATE shifts SET backupUid = :mark WHERE id = :id AND endMillis = :endMillis AND pannen = :pannen " +
-            "AND IFNULL(pannenDetail, '') = IFNULL(:pannenDetail, '') AND mitglieder = :mitglieder " +
+            "AND IFNULL(pannenDetail, '') = IFNULL(:pannenDetail, '') AND batterien = :batterien AND mitglieder = :mitglieder " +
             "AND IFNULL(mitgliederDetail, '') = IFNULL(:mitgliederDetail, '') AND sepa = :sepa"
     )
     suspend fun markBackedUp(
@@ -86,6 +86,7 @@ interface ShiftDao {
         endMillis: Long,
         pannen: Int,
         pannenDetail: String?,
+        batterien: Int,
         mitglieder: Int,
         mitgliederDetail: String?,
         sepa: Int,
@@ -104,7 +105,7 @@ interface ShiftDao {
 
     /** Stand aus dem Konto übernehmen (nur für abgeschlossene Schichten). */
     @Query(
-        "UPDATE shifts SET endMillis = :endMillis, pannen = :pannen, pannenDetail = :pannenDetail, " +
+        "UPDATE shifts SET endMillis = :endMillis, pannen = :pannen, pannenDetail = :pannenDetail, batterien = :batterien, " +
             "mitglieder = :mitglieder, mitgliederDetail = :mitgliederDetail, sepa = :sepa, autoEnded = :autoEnded " +
             "WHERE id = :id AND endMillis IS NOT NULL"
     )
@@ -113,6 +114,7 @@ interface ShiftDao {
         endMillis: Long,
         pannen: Int,
         pannenDetail: String?,
+        batterien: Int,
         mitglieder: Int,
         mitgliederDetail: String?,
         sepa: Int,

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { fakeBackend, device, memoryStorage, T0, MIN, HOUR } from './helpers.js';
 
 /** Zähler ohne Unterkategorien, Mitgliedschaften und SEPA (so sieht ein Dienst ohne diese Eingaben aus). */
-const Z = { pannenDetail: {}, mitglieder: 0, mitgliederDetail: {}, sepa: 0 };
+const Z = { pannenDetail: {}, batterien: 0, mitglieder: 0, mitgliederDetail: {}, sepa: 0 };
 
 const UID = 'anna';
 

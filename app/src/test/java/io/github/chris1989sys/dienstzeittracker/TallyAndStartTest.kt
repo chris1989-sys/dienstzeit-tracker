@@ -18,7 +18,7 @@ import org.junit.Test
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-/** Zähler mit Unterkategorien, Mitgliedschaften, SEPA – und die Zeitkorrektur beim Dienstbeginn. */
+/** Zähler mit Unterkategorien, Batterien, Mitgliedschaften, SEPA – und die Zeitkorrektur beim Dienstbeginn. */
 class TallyAndStartTest {
 
     private val zone = ZoneId.of("Europe/Berlin")
@@ -40,13 +40,38 @@ class TallyAndStartTest {
         var t = Tally()
         t = TallyMath.change(t, Area.PANNEN, "weiterfahrt", +1)!!
         t = TallyMath.change(t, Area.PANNEN, "weiterfahrt", +1)!!
-        t = TallyMath.change(t, Area.PANNEN, "batterien", +1)!!
+        t = TallyMath.change(t, Area.PANNEN, "blSchutzbrief", +1)!!
         assertEquals(3, t.pannen)
-        assertEquals(mapOf("weiterfahrt" to 2, "batterien" to 1), t.pannenDetail)
+        assertEquals(mapOf("weiterfahrt" to 2, "blSchutzbrief" to 1), t.pannenDetail)
         t = TallyMath.change(t, Area.PANNEN, "weiterfahrt", -1)!!
         assertEquals(2, t.pannen)
         assertNull("nie unter 0", TallyMath.change(t, Area.PANNEN, "fehlfahrt", -1))
         assertNull("Mitgliedschaft gehört nicht zu den Pannen", TallyMath.change(t, Area.PANNEN, "kind", +1))
+        assertNull("Batterien sind keine Pannen", TallyMath.change(t, Area.PANNEN, "batterien", +1))
+    }
+
+    @Test
+    fun `Batterien sind eine eigene Zahl`() {
+        var t = TallyMath.change(Tally(), Area.BATTERIEN, null, +1)!!
+        t = TallyMath.change(t, Area.BATTERIEN, null, +1)!!
+        t = TallyMath.change(t, Area.PANNEN, null, +1)!!
+        assertEquals(2, t.batterien)
+        assertEquals(1, t.pannen)
+        assertNull(TallyMath.change(Tally(), Area.BATTERIEN, null, -1))
+        assertNull(TallyMath.change(Tally(batterien = 999), Area.BATTERIEN, null, +1))
+    }
+
+    @Test
+    fun `Batterien aus Version 1_7_0 werden umgerechnet`() {
+        // 5 Pannen, davon 2 Batterien und 1 Fehlfahrt -> 3 Pannen und 2 Batterien
+        val old = Tally(pannen = 5, pannenDetail = mapOf("batterien" to 2, "fehlfahrt" to 1))
+        val t = TallyMath.normalize(old)
+        assertEquals(3, t.pannen)
+        assertEquals(mapOf("fehlfahrt" to 1), t.pannenDetail)
+        assertEquals(2, t.batterien)
+        assertEquals("einmal umgerechnet bleibt es dabei", t, TallyMath.normalize(t))
+        val stored = TallyMath.decode("batterien:2,fehlfahrt:1", Categories.PANNEN + Categories.LEGACY_BATTERIEN)
+        assertEquals(t, TallyMath.normalize(Tally(pannen = 5, pannenDetail = stored)))
     }
 
     @Test
@@ -76,9 +101,9 @@ class TallyAndStartTest {
 
     @Test
     fun `Ablage im Handy und Aufraeumen`() {
-        assertEquals("weiterfahrt:2,batterien:1", TallyMath.encode(linkedMapOf("weiterfahrt" to 2, "batterien" to 1)))
+        assertEquals("weiterfahrt:2,fehlfahrt:1", TallyMath.encode(linkedMapOf("weiterfahrt" to 2, "fehlfahrt" to 1)))
         assertNull(TallyMath.encode(emptyMap()))
-        assertEquals(mapOf("weiterfahrt" to 2, "batterien" to 1), TallyMath.decode("batterien:1,werkstatt:4,weiterfahrt:2,kaputt", Categories.PANNEN))
+        assertEquals(mapOf("weiterfahrt" to 2, "fehlfahrt" to 1), TallyMath.decode("fehlfahrt:1,werkstatt:4,weiterfahrt:2,kaputt", Categories.PANNEN))
         val clean = TallyMath.normalize(Tally(pannen = 1, pannenDetail = mapOf("fehlfahrt" to 3), sepa = -2))
         assertEquals(3, clean.pannen)
         assertEquals(0, clean.sepa)
@@ -86,15 +111,35 @@ class TallyAndStartTest {
 
     @Test
     fun `Aufschluesselung zeigt Eingeschaltetes, Gezaehltes, Rest und SEPA`() {
-        val settings = CategorySettings.of(listOf("fehlfahrt", "weiterfahrt"), emptyList(), sepa = true)
+        val settings = CategorySettings.of(listOf("fehlfahrt", "weiterfahrt"), batterien = false, mitglieder = true, mitgliederArten = true)
         assertEquals(listOf("weiterfahrt", "fehlfahrt"), settings.pannen)
         assertTrue(settings.detailMode(Area.PANNEN))
-        assertTrue("SEPA allein reicht", settings.detailMode(Area.MITGLIEDER))
+        assertTrue(settings.detailMode(Area.MITGLIEDER))
+        assertFalse(settings.detailMode(Area.BATTERIEN))
         assertFalse(CategorySettings().detailMode(Area.PANNEN))
-        val t = Tally(pannen = 4, pannenDetail = mapOf("weiterfahrt" to 1, "batterien" to 1), mitglieder = 2, sepa = 1)
+        val t = Tally(pannen = 4, pannenDetail = mapOf("weiterfahrt" to 1, "blSchutzbrief" to 1), mitglieder = 3, mitgliederDetail = mapOf("kind" to 1), sepa = 1)
         val rows = TallyMath.rows(t, settings, Area.PANNEN)
-        assertEquals(listOf("weiterfahrt=1", "fehlfahrt=0", "batterien=1(aus)", "null=2"), rows.map { "${it.key}=${it.value}" + if (it.off) "(aus)" else "" })
-        assertEquals(listOf(TallyMath.Row.Kind.OHNE, TallyMath.Row.Kind.SEPA), TallyMath.rows(t, settings, Area.MITGLIEDER).map { it.kind })
+        assertEquals(listOf("weiterfahrt=1", "fehlfahrt=0", "blSchutzbrief=1(aus)", "null=2"), rows.map { "${it.key}=${it.value}" + if (it.off) "(aus)" else "" })
+        val mitglieder = TallyMath.rows(t, settings, Area.MITGLIEDER)
+        assertEquals("alle neun auf einmal", 9, mitglieder.count { it.kind == TallyMath.Row.Kind.ART })
+        assertEquals(listOf(TallyMath.Row.Kind.OHNE, TallyMath.Row.Kind.SEPA), mitglieder.takeLast(2).map { it.kind })
+    }
+
+    @Test
+    fun `Startseite zeigt Batterien und Mitgliedschaften nur mit Haken`() {
+        val none = CategorySettings()
+        assertTrue(none.shown(Area.PANNEN))
+        assertFalse(none.shown(Area.BATTERIEN))
+        assertFalse(none.shown(Area.MITGLIEDER))
+        val gesamt = CategorySettings.of(emptyList(), batterien = true, mitglieder = true, mitgliederArten = false)
+        assertTrue(gesamt.shown(Area.BATTERIEN))
+        assertTrue(gesamt.shown(Area.MITGLIEDER))
+        assertFalse("nur Gesamtzahl: nichts zum Antippen", gesamt.detailMode(Area.MITGLIEDER))
+        // Auswahl aus Version 1.7.0: Batterien unter den Pannen schaltet den Batterien-Zähler ein
+        val old = CategorySettings.of(listOf("batterien", "fehlfahrt"), batterien = false, mitglieder = false, mitgliederArten = true)
+        assertEquals(listOf("fehlfahrt"), old.pannen)
+        assertTrue(old.batterien)
+        assertTrue("Unterkategorien nur zusammen mit den Mitgliedschaften", old.mitglieder && old.mitgliederArten)
     }
 
     // ------------------------------------------------------------- Zeitkorrektur

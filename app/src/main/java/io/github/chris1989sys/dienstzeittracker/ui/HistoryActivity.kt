@@ -132,16 +132,26 @@ class HistoryActivity : AppCompatActivity() {
             )
             val tally = shift.tally()
             bindCount(holder.binding.pannenText, Area.PANNEN, shift, context.getString(R.string.history_pannen, tally.pannen))
-            bindCount(
-                holder.binding.mitgliederText,
-                Area.MITGLIEDER,
-                shift,
-                if (tally.sepa > 0) {
-                    context.getString(R.string.history_mitglieder_sepa, tally.mitglieder, tally.sepa)
-                } else {
-                    context.getString(R.string.history_mitglieder, tally.mitglieder)
-                },
-            )
+            // Batterien und Mitgliedschaften nur, wenn eingeschaltet oder in dieser Schicht gezählt
+            val showBatterien = settings.shown(Area.BATTERIEN) || tally.batterien > 0
+            holder.binding.batterienText.isVisible = showBatterien
+            if (showBatterien) {
+                bindCount(holder.binding.batterienText, Area.BATTERIEN, shift, context.getString(R.string.history_batterien, tally.batterien))
+            }
+            val showMitglieder = settings.shown(Area.MITGLIEDER) || tally.mitglieder > 0 || tally.sepa > 0
+            holder.binding.mitgliederText.isVisible = showMitglieder
+            if (showMitglieder) {
+                bindCount(
+                    holder.binding.mitgliederText,
+                    Area.MITGLIEDER,
+                    shift,
+                    if (tally.sepa > 0) {
+                        context.getString(R.string.history_mitglieder_sepa, tally.mitglieder, tally.sepa)
+                    } else {
+                        context.getString(R.string.history_mitglieder, tally.mitglieder)
+                    },
+                )
+            }
             holder.binding.autoText.isVisible = shift.autoEnded
         }
 

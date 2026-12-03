@@ -1,16 +1,21 @@
-// Zähler einer Schicht – Pannen und Mitgliedschaften, jeweils mit frei wählbaren Unterkategorien,
-// dazu SEPA-Lastschriften – und die Einstellungen, welche Unterkategorien jemand zählt.
-// Reine Regeln ohne Browser und ohne Firebase, damit sie testbar sind. Dieselben Regeln wie in
-// der Android-App (core/Tally.kt); die Schlüssel stehen so auch in database.rules.json.
+// Zähler einer Schicht – Pannen (auf Wunsch mit Unterkategorien), Batterien, Mitgliedschaften
+// (auf Wunsch mit Unterkategorien) und SEPA-Lastschriften – und die Einstellungen, was jemand
+// zählt. Reine Regeln ohne Browser und ohne Firebase, damit sie testbar sind. Dieselben Regeln
+// wie in der Android-App (core/Tally.kt); die Schlüssel stehen so auch in database.rules.json.
 //
 // Aufbau eines Zählerstands:
 //   pannen            Pannen insgesamt (wie bisher)
 //   pannenDetail      davon je Unterkategorie: { weiterfahrt: 2, … } (nur Werte ab 1)
+//   batterien         Batterien – eigene Zahl, keine Pannen
 //   mitglieder        Mitgliedschaften insgesamt
 //   mitgliederDetail  davon je Unterkategorie
 //   sepa              SEPA-Lastschriften – eigene Zahl, NICHT Teil der Mitgliedschaften
 // Die Summe einer Unterteilung ist nie größer als die Gesamtzahl; der Rest wurde ohne
 // Unterkategorie gezählt (zum Beispiel bevor Unterkategorien eingeschaltet wurden).
+//
+// Version 1.7.0 führte Batterien als Unterkategorie der Pannen (pannenDetail.batterien, in
+// „pannen“ enthalten). readTally() rechnet solche Einträge um: Sie zählen als Batterien, die
+// Pannen werden um diese Zahl kleiner.
 
 export const COUNT_MAX = 999;
 
@@ -22,7 +27,6 @@ export const PANNEN_ARTEN = [
   { key: 'fehlfahrt', label: 'Fehlfahrt' },
   { key: 'abschleppenPhz', label: 'Abschleppen über PHZ' },
   { key: 'blSchutzbrief', label: 'B&L Schutzbrief' },
-  { key: 'batterien', label: 'Batterien' },
 ];
 
 export const MITGLIEDER_ARTEN = [
@@ -37,6 +41,11 @@ export const MITGLIEDER_ARTEN = [
   { key: 'upgradePremium', label: 'Upgrade auf Premium' },
 ];
 
+const ALLE_MITGLIEDER = MITGLIEDER_ARTEN.map((art) => art.key);
+
+/** Bis Version 1.7.0 eine Unterkategorie der Pannen, seither eine eigene Zahl. */
+const LEGACY_BATTERIEN = 'batterien';
+
 export const SEPA_LABEL = 'SEPA-Lastschrift';
 export const OHNE_LABEL = 'Ohne Unterkategorie';
 
@@ -46,10 +55,17 @@ export const AREAS = {
   mitglieder: { total: 'mitglieder', detail: 'mitgliederDetail', arten: MITGLIEDER_ARTEN, title: 'Mitgliedschaften', today: 'Mitgliedschaften heute' },
 };
 
+/** Die Zähler der Startseite in Anzeige-Reihenfolge (Batterien ohne Unterkategorien). */
+export const COUNTERS = {
+  pannen: { total: 'pannen', title: 'Pannen', today: 'Pannen heute' },
+  batterien: { total: 'batterien', title: 'Batterien', today: 'Batterien heute' },
+  mitglieder: { total: 'mitglieder', title: 'Mitgliedschaften', today: 'Mitgliedschaften heute' },
+};
+
 const isCount = (n, min = 0) => Number.isInteger(n) && n >= min && n <= COUNT_MAX;
 
 export function emptyTally() {
-  return { pannen: 0, pannenDetail: {}, mitglieder: 0, mitgliederDetail: {}, sepa: 0 };
+  return { pannen: 0, pannenDetail: {}, batterien: 0, mitglieder: 0, mitgliederDetail: {}, sepa: 0 };
 }
 
 function cleanDetail(value, arten) {
@@ -63,20 +79,29 @@ export function detailSum(detail) {
   return Object.values(detail || {}).reduce((sum, n) => sum + n, 0);
 }
 
+/** Batterien, die Version 1.7.0 als Unterkategorie der Pannen gezählt hat. */
+function legacyBatterien(v) {
+  const detail = v.pannenDetail;
+  return detail && typeof detail === 'object' && isCount(detail[LEGACY_BATTERIEN], 1) ? detail[LEGACY_BATTERIEN] : 0;
+}
+
 /**
  * Zählerstand aus einem beliebigen Eintrag (laufender Dienst, Schicht der Historie, Antwort des
  * Servers): Fehlendes zählt als 0, Unbekanntes fällt weg. Ist eine Unterteilung größer als ihre
- * Gesamtzahl, gilt die Unterteilung.
+ * Gesamtzahl, gilt die Unterteilung. Batterien aus Version 1.7.0 werden umgerechnet.
  */
 export function readTally(value) {
   const v = value && typeof value === 'object' ? value : {};
   const out = emptyTally();
-  for (const area of Object.values(AREAS)) {
+  const legacy = legacyBatterien(v);
+  for (const [name, area] of Object.entries(AREAS)) {
     const detail = cleanDetail(v[area.detail], area.arten);
-    const total = isCount(v[area.total]) ? v[area.total] : 0;
+    let total = isCount(v[area.total]) ? v[area.total] : 0;
+    if (name === 'pannen') total = Math.max(0, total - legacy);
     out[area.detail] = detail;
     out[area.total] = Math.min(COUNT_MAX, Math.max(total, detailSum(detail)));
   }
+  out.batterien = Math.min(COUNT_MAX, (isCount(v.batterien) ? v.batterien : 0) + legacy);
   out.sepa = isCount(v.sepa) ? v.sepa : 0;
   return out;
 }
@@ -86,6 +111,7 @@ export function cloudTally(value) {
   const t = readTally(value);
   const out = { pannen: t.pannen };
   if (Object.keys(t.pannenDetail).length) out.pannenDetail = { ...t.pannenDetail };
+  if (t.batterien > 0) out.batterien = t.batterien;
   if (t.mitglieder > 0) out.mitglieder = t.mitglieder;
   if (Object.keys(t.mitgliederDetail).length) out.mitgliederDetail = { ...t.mitgliederDetail };
   if (t.sepa > 0) out.sepa = t.sepa;
@@ -103,21 +129,22 @@ export function uncategorized(value, area) {
 }
 
 /**
- * Ändert einen Zähler um +1 oder −1. `area` = 'pannen' | 'mitglieder' | 'sepa'; `key` = eine
- * Unterkategorie oder null (Gesamtzahl ohne Unterkategorie). Liefert den neuen Stand oder null,
- * wenn sich nichts ändert (Grenze erreicht).
+ * Ändert einen Zähler um +1 oder −1. `area` = 'pannen' | 'mitglieder' | 'batterien' | 'sepa';
+ * `key` = eine Unterkategorie oder null (Gesamtzahl ohne Unterkategorie). Liefert den neuen Stand
+ * oder null, wenn sich nichts ändert (Grenze erreicht).
  *  - Unterkategorie +1 zählt auch in die Gesamtzahl, −1 nimmt dort wieder eins weg.
  *  - Ohne Unterkategorie −1 nimmt zuerst von dem, was ohne Unterkategorie gezählt wurde; ist da
  *    nichts mehr, von der letzten Unterkategorie, in der etwas steht – die Summe bleibt stimmig.
  */
 export function changeTally(value, area, key, delta) {
   const t = readTally(value);
-  if (area === 'sepa') {
-    const next = Math.min(COUNT_MAX, Math.max(0, t.sepa + delta));
-    return next === t.sepa ? null : { ...t, sepa: next };
+  if (delta !== 1 && delta !== -1) return null;
+  if (area === 'sepa' || area === 'batterien') {
+    const next = Math.min(COUNT_MAX, Math.max(0, t[area] + delta));
+    return next === t[area] ? null : { ...t, [area]: next };
   }
   const a = AREAS[area];
-  if (!a || (delta !== 1 && delta !== -1)) return null;
+  if (!a) return null;
   const detail = { ...t[a.detail] };
   let total = t[a.total];
   if (key !== null && key !== undefined) {
@@ -148,9 +175,16 @@ export function changeTally(value, area, key, delta) {
 }
 
 // ------------------------------------------------------------------ Einstellungen
+//
+// Auf dem Gerät: { pannen: [Unterkategorien], batterien, mitglieder, mitgliederArten } –
+// batterien/mitglieder = Zähler auf der Startseite zeigen, mitgliederArten = Mitgliedschaften
+// nach Unterkategorien zählen (alle neun auf einmal, dazu SEPA).
+// In der Datenbank (/settings/<uid>): { pannen: { key: true }, zaehler: { batterien: true,
+// mitglieder: true }, mitglieder: { alle neun: true }, sepa: true, updatedAt } – „mitglieder“
+// und „sepa“ nur mit Unterkategorien, so wie es auch Version 1.7.0 versteht.
 
 export function emptyCategories() {
-  return { pannen: [], mitglieder: [], sepa: false };
+  return { pannen: [], batterien: false, mitglieder: false, mitgliederArten: false };
 }
 
 function cleanKeys(value, arten) {
@@ -159,13 +193,34 @@ function cleanKeys(value, arten) {
   return [];
 }
 
-/** Einstellungen aus dem Speicher des Geräts (Listen) oder aus der Datenbank ({ key: true }). */
+/**
+ * Einstellungen aus dem Speicher des Geräts oder aus der Datenbank – auch in der Form von
+ * Version 1.7.0 (Batterien als Pannen-Unterkategorie, Unterkategorien der Mitgliedschaften und
+ * SEPA einzeln angehakt).
+ */
 export function readCategories(value) {
   const v = value && typeof value === 'object' ? value : {};
+  const zaehler = v.zaehler && typeof v.zaehler === 'object' ? v.zaehler : {};
+  const pannen = v.pannen;
+  const oldBatterien = Array.isArray(pannen)
+    ? pannen.includes(LEGACY_BATTERIEN)
+    : !!pannen && typeof pannen === 'object' && pannen[LEGACY_BATTERIEN] === true;
+  let mitglieder;
+  let mitgliederArten;
+  if (typeof v.mitglieder === 'boolean') {
+    // Speicher des Geräts
+    mitglieder = v.mitglieder;
+    mitgliederArten = mitglieder && v.mitgliederArten === true;
+  } else {
+    // Datenbank – und der Speicher von Version 1.7.0
+    mitgliederArten = cleanKeys(v.mitglieder, MITGLIEDER_ARTEN).length > 0 || v.sepa === true;
+    mitglieder = zaehler.mitglieder === true || mitgliederArten;
+  }
   return {
-    pannen: cleanKeys(v.pannen, PANNEN_ARTEN),
-    mitglieder: cleanKeys(v.mitglieder, MITGLIEDER_ARTEN),
-    sepa: v.sepa === true,
+    pannen: cleanKeys(pannen, PANNEN_ARTEN),
+    batterien: v.batterien === true || zaehler.batterien === true || oldBatterien,
+    mitglieder,
+    mitgliederArten,
   };
 }
 
@@ -178,19 +233,42 @@ export function cloudCategories(value, updatedAt) {
   const c = readCategories(value);
   const out = {};
   if (c.pannen.length) out.pannen = Object.fromEntries(c.pannen.map((key) => [key, true]));
-  if (c.mitglieder.length) out.mitglieder = Object.fromEntries(c.mitglieder.map((key) => [key, true]));
-  if (c.sepa) out.sepa = true;
+  const zaehler = {};
+  if (c.batterien) zaehler.batterien = true;
+  if (c.mitglieder) zaehler.mitglieder = true;
+  if (Object.keys(zaehler).length) out.zaehler = zaehler;
+  if (c.mitgliederArten) {
+    out.mitglieder = Object.fromEntries(ALLE_MITGLIEDER.map((key) => [key, true]));
+    out.sepa = true;
+  }
   out.updatedAt = updatedAt;
   return out;
 }
 
+/** Zeigt die Startseite diesen Zähler? Pannen immer, Batterien und Mitgliedschaften nur mit Haken. */
+export function shown(categories, counter) {
+  if (counter === 'pannen') return true;
+  const c = readCategories(categories);
+  if (counter === 'batterien') return c.batterien;
+  if (counter === 'mitglieder') return c.mitglieder;
+  return false;
+}
+
 /**
  * Wird in diesem Bereich nach Unterkategorien gezählt? Dann zeigt die Übersicht nur die Summe,
- * und ein Tipp darauf öffnet die Aufschlüsselung. (Bei Mitgliedschaften zählt auch SEPA mit.)
+ * und ein Tipp darauf öffnet die Aufschlüsselung.
  */
 export function detailMode(categories, area) {
   const c = readCategories(categories);
-  return area === 'pannen' ? c.pannen.length > 0 : c.mitglieder.length > 0 || c.sepa;
+  if (area === 'pannen') return c.pannen.length > 0;
+  if (area === 'mitglieder') return c.mitgliederArten;
+  return false;
+}
+
+function enabledArten(c, area) {
+  if (area === 'pannen') return c.pannen;
+  if (area === 'mitglieder') return c.mitgliederArten ? ALLE_MITGLIEDER : [];
+  return [];
 }
 
 /**
@@ -202,7 +280,7 @@ export function detailRows(value, categories, area) {
   const t = readTally(value);
   const c = readCategories(categories);
   const a = AREAS[area];
-  const on = new Set(c[area]);
+  const on = new Set(enabledArten(c, area));
   const rows = [];
   for (const art of a.arten) {
     const count = t[a.detail][art.key] || 0;
@@ -210,6 +288,8 @@ export function detailRows(value, categories, area) {
   }
   const rest = t[a.total] - detailSum(t[a.detail]);
   if (rest > 0 || on.size === 0) rows.push({ kind: 'ohne', key: null, label: OHNE_LABEL, value: rest, off: false });
-  if (area === 'mitglieder' && (c.sepa || t.sepa > 0)) rows.push({ kind: 'sepa', key: null, label: SEPA_LABEL, value: t.sepa, off: !c.sepa });
+  if (area === 'mitglieder' && (c.mitgliederArten || t.sepa > 0)) {
+    rows.push({ kind: 'sepa', key: null, label: SEPA_LABEL, value: t.sepa, off: !c.mitgliederArten });
+  }
   return rows;
 }

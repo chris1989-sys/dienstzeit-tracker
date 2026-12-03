@@ -129,8 +129,11 @@
      * aufgerundet oder frei eingegeben). "updatedAt" ist der Moment der letzten Eingabe; er
      * liegt deshalb hoechstens 30 Minuten vor "start".
      * Zaehler: "pannen" = Pannen insgesamt; "pannenDetail" = davon je Unterkategorie (nur Werte
-     * ab 1); "mitglieder" und "mitgliederDetail" ebenso fuer Mitgliedschaften; "sepa" =
-     * SEPA-Lastschriften (eigene Zahl, nicht Teil der Mitgliedschaften).
+     * ab 1); "batterien" = Batterien (eigene Zahl, keine Pannen); "mitglieder" und
+     * "mitgliederDetail" wie bei den Pannen fuer Mitgliedschaften; "sepa" = SEPA-Lastschriften
+     * (eigene Zahl, nicht Teil der Mitgliedschaften). Version 1.7.0 fuehrte Batterien als
+     * Unterkategorie "batterien" unter "pannenDetail" (in "pannen" enthalten) - das bleibt fuer
+     * aeltere Versionen erlaubt; neuere rechnen es beim Lesen um.
      */
     "shift": {
       "$uid": {
@@ -143,6 +146,7 @@
           ".validate": "newData.hasChildren()",
           "$art": { ".validate": "$art.matches(/^(weiterfahrt|weiterfahrtBeschraenkt|keineAktion|selbstGeschleppt|fehlfahrt|abschleppenPhz|blSchutzbrief|batterien)$/) && newData.isNumber() && newData.val() >= 1 && newData.val() <= 999 && newData.val() % 1 === 0" }
         },
+        "batterien": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999 && newData.val() % 1 === 0" },
         "mitglieder": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999 && newData.val() % 1 === 0" },
         "mitgliederDetail": {
           ".validate": "newData.hasChildren()",
@@ -175,6 +179,7 @@
             ".validate": "newData.hasChildren()",
             "$art": { ".validate": "$art.matches(/^(weiterfahrt|weiterfahrtBeschraenkt|keineAktion|selbstGeschleppt|fehlfahrt|abschleppenPhz|blSchutzbrief|batterien)$/) && newData.isNumber() && newData.val() >= 1 && newData.val() <= 999 && newData.val() % 1 === 0" }
           },
+          "batterien": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999 && newData.val() % 1 === 0" },
           "mitglieder": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999 && newData.val() % 1 === 0" },
           "mitgliederDetail": {
             ".validate": "newData.hasChildren()",
@@ -189,9 +194,12 @@
 
     /*
      * Einstellungen eines Nutzers, die mit seinem Konto wandern (Android-App und Web-App):
-     * welche Unterkategorien er bei Pannen und Mitgliedschaften zaehlt und ob er SEPA-
-     * Lastschriften zaehlt. Lesen und Schreiben: nur der Nutzer selbst. "updatedAt" = Moment der
-     * letzten Aenderung auf dem Geraet; die juengere Aenderung gewinnt.
+     * welche Unterkategorien er bei Pannen zaehlt ("pannen"), welche Zaehler die Startseite
+     * zusaetzlich zeigt ("zaehler": batterien, mitglieder) und ob er Mitgliedschaften nach
+     * Unterkategorien zaehlt (dann "mitglieder" mit allen neun und "sepa"). Die Form von
+     * Version 1.7.0 (Batterien unter "pannen", Unterkategorien einzeln) bleibt gueltig.
+     * Lesen und Schreiben: nur der Nutzer selbst. "updatedAt" = Moment der letzten Aenderung auf
+     * dem Geraet; die juengere Aenderung gewinnt.
      */
     "settings": {
       "$uid": {
@@ -208,6 +216,10 @@
           "$art": { ".validate": "$art.matches(/^(kind|basisEinzel|basisPartner|plusEinzel|plusPartner|premiumEinzel|premiumPartner|upgradePlus|upgradePremium)$/) && newData.val() === true" }
         },
         "sepa": { ".validate": "newData.val() === true" },
+        "zaehler": {
+          ".validate": "newData.hasChildren()",
+          "$zaehler": { ".validate": "$zaehler.matches(/^(batterien|mitglieder)$/) && newData.val() === true" }
+        },
         "$other": { ".validate": false }
       }
     }

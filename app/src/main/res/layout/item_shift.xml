@@ -48,6 +48,18 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
+        <!-- Batterien (nur wenn eingeschaltet oder gezählt) -->
+        <TextView
+            android:id="@+id/batterienText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:minHeight="32dp"
+            android:gravity="center_vertical"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
         <!-- Mitgliedschaften (mit Unterkategorien antippbar, wie die Pannen) -->
         <TextView
             android:id="@+id/mitgliederText"

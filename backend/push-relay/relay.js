@@ -57,7 +57,11 @@ const START_FUTURE_MS = 30 * MINUTE;
  */
 const STATUS_SETTLE_MS = 2 * MINUTE;
 
-/** Unterkategorien, wie sie unter /shift und /history stehen duerfen (siehe database.rules.json). */
+/**
+ * Unterkategorien, wie sie unter /shift und /history stehen duerfen (siehe database.rules.json).
+ * "batterien" kommt dort nur noch von Version 1.7.0 (seither eine eigene Zahl) und wird
+ * unveraendert uebernommen - die Apps rechnen es beim Lesen um.
+ */
 const PANNEN_ARTEN = ['weiterfahrt', 'weiterfahrtBeschraenkt', 'keineAktion', 'selbstGeschleppt', 'fehlfahrt', 'abschleppenPhz', 'blSchutzbrief', 'batterien'];
 const MITGLIEDER_ARTEN = ['kind', 'basisEinzel', 'basisPartner', 'plusEinzel', 'plusPartner', 'premiumEinzel', 'premiumPartner', 'upgradePlus', 'upgradePremium'];
 /** So lange stellt Google eine Nachricht noch zu, wenn das Geraet gerade nicht erreichbar ist. */
@@ -118,6 +122,7 @@ function tallyOf(value) {
   const out = {};
   const pannenDetail = detailOf(value.pannenDetail, PANNEN_ARTEN);
   if (Object.keys(pannenDetail).length) out.pannenDetail = pannenDetail;
+  if (isCount(value.batterien, 1)) out.batterien = value.batterien;
   if (isCount(value.mitglieder, 1)) out.mitglieder = value.mitglieder;
   const mitgliederDetail = detailOf(value.mitgliederDetail, MITGLIEDER_ARTEN);
   if (Object.keys(mitgliederDetail).length) out.mitgliederDetail = mitgliederDetail;

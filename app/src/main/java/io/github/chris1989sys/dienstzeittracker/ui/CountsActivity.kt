@@ -47,7 +47,7 @@ class CountsActivity : AppCompatActivity() {
         applySystemBarPadding(binding.root)
         binding.toolbar.setNavigationOnClickListener { finish() }
 
-        area = Area.of(intent.getStringExtra(EXTRA_AREA))?.takeIf { it != Area.SEPA } ?: Area.PANNEN
+        area = Area.of(intent.getStringExtra(EXTRA_AREA))?.takeIf { it == Area.PANNEN || it == Area.MITGLIEDER } ?: Area.PANNEN
         shiftId = intent.getLongExtra(EXTRA_SHIFT_ID, TODAY)
         binding.toolbar.setTitle(
             when {
@@ -155,11 +155,7 @@ class CountsActivity : AppCompatActivity() {
             TallyMath.Row.Kind.SEPA -> getString(R.string.counts_sepa)
         }
         item.labelText.text = label
-        val note = when {
-            row.kind == TallyMath.Row.Kind.SEPA -> getString(R.string.counts_sepa_note)
-            row.off -> getString(R.string.counts_off_note)
-            else -> null
-        }
+        val note = if (row.off && row.kind != TallyMath.Row.Kind.SEPA) getString(R.string.counts_off_note) else null
         item.noteText.text = note
         item.noteText.isVisible = note != null
         if (row.off && row.kind != TallyMath.Row.Kind.SEPA) item.labelText.alpha = 0.7f
@@ -206,7 +202,6 @@ object CategoryLabels {
             "fehlfahrt" -> R.string.cat_fehlfahrt
             "abschleppenPhz" -> R.string.cat_abschleppenPhz
             "blSchutzbrief" -> R.string.cat_blSchutzbrief
-            "batterien" -> R.string.cat_batterien
             "kind" -> R.string.cat_kind
             "basisEinzel" -> R.string.cat_basisEinzel
             "basisPartner" -> R.string.cat_basisPartner

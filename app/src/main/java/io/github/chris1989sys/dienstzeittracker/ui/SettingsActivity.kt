@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.widget.LinearLayout
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -18,14 +19,15 @@ import io.github.chris1989sys.dienstzeittracker.friends.Cloud
 import kotlinx.coroutines.launch
 
 /**
- * Einstellungen: welche Unterkategorien bei Pannen und Mitgliedschaften gezählt werden und ob
- * SEPA-Lastschriften gezählt werden. Jede Änderung gilt sofort; angemeldet wandert sie ins Konto.
+ * Einstellungen: welche Pannen-Unterkategorien gezählt werden, dazu je ein Haken für Batterien
+ * und Mitgliedschaften – bei Mitgliedschaften danach die Wahl „nur Gesamtzahl“ oder „mit
+ * Unterkategorien“ (alle auf einmal, dazu SEPA). Jede Änderung gilt sofort; angemeldet wandert
+ * sie ins Konto.
  */
 class SettingsActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivitySettingsBinding
     private val pannenBoxes = LinkedHashMap<String, MaterialCheckBox>()
-    private val mitgliederBoxes = LinkedHashMap<String, MaterialCheckBox>()
     private var updating = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,8 +39,17 @@ class SettingsActivity : AppCompatActivity() {
         binding.toolbar.setNavigationOnClickListener { finish() }
 
         addBoxes(binding.pannenChecks, Categories.PANNEN, pannenBoxes)
-        addBoxes(binding.mitgliederChecks, Categories.MITGLIEDER, mitgliederBoxes)
-        binding.sepaCheck.setOnCheckedChangeListener { _, _ -> save() }
+        binding.batterienCheck.setOnCheckedChangeListener { _, _ -> save() }
+        binding.mitgliederCheck.setOnCheckedChangeListener { _, checked ->
+            if (!updating && checked) {
+                // Nach dem Haken: zuerst nur die Gesamtzahl
+                updating = true
+                binding.mitgliederArtGroup.check(R.id.mitgliederGesamtRadio)
+                updating = false
+            }
+            save()
+        }
+        binding.mitgliederArtGroup.setOnCheckedChangeListener { _, _ -> save() }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -65,17 +76,22 @@ class SettingsActivity : AppCompatActivity() {
     private fun show(settings: CategorySettings) {
         updating = true
         for ((key, box) in pannenBoxes) box.isChecked = key in settings.pannen
-        for ((key, box) in mitgliederBoxes) box.isChecked = key in settings.mitglieder
-        binding.sepaCheck.isChecked = settings.sepa
+        binding.batterienCheck.isChecked = settings.batterien
+        binding.mitgliederCheck.isChecked = settings.mitglieder
+        binding.mitgliederArtGroup.isVisible = settings.mitglieder
+        binding.mitgliederArtGroup.check(if (settings.mitgliederArten) R.id.mitgliederArtenRadio else R.id.mitgliederGesamtRadio)
         updating = false
     }
 
     private fun save() {
         if (updating) return
+        val mitglieder = binding.mitgliederCheck.isChecked
+        binding.mitgliederArtGroup.isVisible = mitglieder
         val next = CategorySettings.of(
-            pannenBoxes.filterValues { it.isChecked }.keys,
-            mitgliederBoxes.filterValues { it.isChecked }.keys,
-            binding.sepaCheck.isChecked,
+            pannen = pannenBoxes.filterValues { it.isChecked }.keys,
+            batterien = binding.batterienCheck.isChecked,
+            mitglieder = mitglieder,
+            mitgliederArten = mitglieder && binding.mitgliederArtGroup.checkedRadioButtonId == R.id.mitgliederArtenRadio,
         )
         if (CategoryPrefs(this).set(next)) BackupSync.request(this)
     }
