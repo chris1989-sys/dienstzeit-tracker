@@ -145,13 +145,17 @@ class TallyAndStartTest {
     // ------------------------------------------------------------- Zeitkorrektur
 
     @Test
-    fun `Schnellauswahl genau, aufgerundet, abgerundet`() {
+    fun `Schnellauswahl erst volle Stunde, dann genau`() {
         fun show(t: Long) = ShiftMath.startChoices(t, zone).map { "${it.kind} ${clock(it.time)}" }
-        assertEquals(listOf("EXACT 06:12", "UP 06:30", "DOWN 06:00"), show(at(6, 12, 40)))
-        assertEquals(listOf("EXACT 05:47", "UP 06:00", "DOWN 05:30"), show(at(5, 47)))
+        assertEquals(listOf("HOUR 06:00", "EXACT 06:12"), show(at(6, 12, 40)))
+        assertEquals(listOf("HOUR 06:00", "EXACT 05:47"), show(at(5, 47)))
+        assertEquals(listOf("HOUR 10:00", "EXACT 09:30"), show(at(9, 30)))
+        assertEquals(listOf("HOUR 10:00", "EXACT 10:29"), show(at(10, 29, 59)))
+        assertEquals(listOf("HOUR 10:00", "EXACT 10:01"), show(at(10, 1)))
         assertEquals(listOf("EXACT 06:00"), show(at(6, 0, 20)))
-        assertEquals(at(0, 0, day = 4), ShiftMath.roundUpHalfHour(at(23, 45), zone))
-        for (choice in ShiftMath.startChoices(at(6, 1), zone)) assertTrue(choice.time - at(6, 1) < ShiftMath.START_FUTURE_MS)
+        assertEquals(at(0, 0, day = 4), ShiftMath.roundToHour(at(23, 45), zone))
+        assertEquals(at(0, 0, day = 4), ShiftMath.roundToHour(at(0, 20, day = 4), zone))
+        for (m in 0..59) for (choice in ShiftMath.startChoices(at(6, m), zone)) assertTrue(choice.time - at(6, m) <= ShiftMath.START_FUTURE_MS)
     }
 
     @Test

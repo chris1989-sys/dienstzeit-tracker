@@ -10,6 +10,10 @@
        Fingerabdruck pruefen (signing-cert-sha256.txt).
     3. Versions-Commit + Tag pushen, GitHub-Release anlegen, APK anhaengen.
 
+  Was neu ist, steht in NEUES.md (Abschnitt "## <Version>" mit Punkten "- ..."). Fehlt der
+  Abschnitt fuer die neue Version, bricht das Skript vor dem Bauen ab. Die Punkte erscheinen
+  in der App unter "Was ist neu?" und - ohne -Notes/-NotesFile - auf der Release-Seite.
+
   Der Signatur-Schluessel liegt ausserhalb des Projekts
   (Standard: %USERPROFILE%\keystores\dienstzeit-tracker\keystore.properties).
   Der GitHub-Zugang kommt aus dem Git-Anmeldespeicher (oder aus GITHUB_TOKEN).
@@ -147,6 +151,21 @@ function Write-VersionProps([string]$Name, [int]$Code) {
     [IO.File]::WriteAllText((Join-Path $Root 'version.properties'), $text, (New-Object Text.ASCIIEncoding))
 }
 
+# Die Punkte "- ..." unter "## <Version>" in NEUES.md (leer, wenn der Abschnitt fehlt).
+function Get-WhatsNew([string]$Name) {
+    $points = @()
+    $inside = $false
+    foreach ($line in [IO.File]::ReadAllLines((Join-Path $Root 'NEUES.md'), [Text.Encoding]::UTF8)) {
+        if ($line.StartsWith('## ')) {
+            if ($inside) { break }
+            $inside = ($line.Trim() -eq "## $Name")
+        } elseif ($inside -and $line.Trim().StartsWith('- ')) {
+            $points += $line.Trim()
+        }
+    }
+    return ,$points
+}
+
 function Get-NextVersion([string]$Name) {
     $parts = $Name.Split('.')
     if ($parts.Count -lt 2) { return "$Name.1" }
@@ -188,6 +207,10 @@ if (-not $BuildOnly) {
     }
     if ($newName -ne $curName -and (Test-ReleaseExists "v$newName")) { throw "Version $newName ist bereits veroeffentlicht." }
     Write-Host "Version: $newName (versionCode $newCode)"
+    $whatsNew = Get-WhatsNew $newName
+    if ($whatsNew.Count -eq 0) {
+        throw "NEUES.md hat keinen Abschnitt '## $newName' mit Punkten ('- ...'). Erst eintragen und committen, dann veroeffentlichen."
+    }
 }
 
 $bumped = ($newName -ne $curName) -or ($newCode -ne $curCode)
@@ -253,7 +276,8 @@ if ($NotesFile) {
 } elseif ($Notes) {
     $notesText = $Notes
 } else {
-    $notesText = "Version $newName der App Dienstzeit Tracker.`n`n" +
+    $points = $whatsNew | ForEach-Object { $_ -replace '^- \[App\] ', '- ' -replace '^- \[Web\] ', '- Web-App: ' }
+    $notesText = "Version $newName der App Dienstzeit Tracker.`n`n**Neu:**`n" + ($points -join "`n") + "`n`n" +
         "**Erstinstallation:** Unten unter *Assets* die Datei ``$apkName`` antippen, herunterladen und installieren.`n`n" +
         "**Update:** In der App auf *Nach Updates suchen* tippen."
 }

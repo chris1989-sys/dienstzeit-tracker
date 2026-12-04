@@ -39,8 +39,8 @@ object ShiftMath {
     const val AUTO_END_MS = AUTO_END_MIN * MINUTE_MS
 
     /**
-     * Den Dienstbeginn kann man beim Start auf die nächste volle oder halbe Stunde aufrunden –
-     * er liegt dann bis zu 30 Minuten in der Zukunft.
+     * Den Dienstbeginn kann man beim Start auf die nächstgelegene volle Stunde runden – er liegt
+     * dann bis zu 30 Minuten in der Zukunft (09:30 Uhr wird 10:00 Uhr).
      */
     const val START_FUTURE_MS = 30 * MINUTE_MS
 
@@ -121,7 +121,7 @@ object ShiftMath {
     /** Warum ein gewünschter Dienstbeginn nicht geht. */
     enum class StartProblem { ZUKUNFT, ZU_FRUEH, UEBERSCHNEIDUNG, KEIN_DIENST }
 
-    enum class StartKind { EXACT, UP, DOWN }
+    enum class StartKind { HOUR, EXACT }
 
     data class StartChoice(val kind: StartKind, val time: Long)
 
@@ -130,32 +130,21 @@ object ShiftMath {
     private fun local(t: Long, zone: ZoneId): ZonedDateTime =
         ZonedDateTime.ofInstant(Instant.ofEpochMilli(floorMinute(t)), zone)
 
-    /** Nächste volle oder halbe Stunde (Ortszeit); liegt die Minute schon darauf, bleibt sie. */
-    fun roundUpHalfHour(t: Long, zone: ZoneId = ZoneId.systemDefault()): Long {
+    /** Nächstgelegene volle Stunde (Ortszeit): 09:30 bis 10:29 Uhr wird 10:00 Uhr. */
+    fun roundToHour(t: Long, zone: ZoneId = ZoneId.systemDefault()): Long {
         val time = local(t, zone)
-        if (time.minute % 30 == 0) return time.toInstant().toEpochMilli()
-        val target = if (time.minute < 30) time.withMinute(30) else time.withMinute(0).plusHours(1)
-        return target.toInstant().toEpochMilli()
-    }
-
-    /** Vorherige volle oder halbe Stunde (Ortszeit); liegt die Minute schon darauf, bleibt sie. */
-    fun roundDownHalfHour(t: Long, zone: ZoneId = ZoneId.systemDefault()): Long {
-        val time = local(t, zone)
-        return time.withMinute(if (time.minute < 30) 0 else 30).toInstant().toEpochMilli()
+        val hour = time.withMinute(0)
+        return (if (time.minute >= 30) hour.plusHours(1) else hour).toInstant().toEpochMilli()
     }
 
     /**
-     * Schnellauswahl zum Dienstbeginn [t]: genau so, aufgerundet, abgerundet. Doppelte Uhrzeiten
-     * fallen weg (wer um 06:00 tippt, bekommt nur „06:00“).
+     * Schnellauswahl zum Dienstbeginn [t]: zuerst die nächstgelegene volle Stunde, dann genau so.
+     * Liegt [t] schon auf der vollen Stunde, gibt es nur „genau so“.
      */
     fun startChoices(t: Long, zone: ZoneId = ZoneId.systemDefault()): List<StartChoice> {
-        val minute = floorMinute(t)
-        val out = mutableListOf(StartChoice(StartKind.EXACT, t))
-        val up = roundUpHalfHour(t, zone)
-        val down = roundDownHalfHour(t, zone)
-        if (up != minute) out += StartChoice(StartKind.UP, up)
-        if (down != minute) out += StartChoice(StartKind.DOWN, down)
-        return out
+        val hour = roundToHour(t, zone)
+        val exact = StartChoice(StartKind.EXACT, t)
+        return if (hour == floorMinute(t)) listOf(exact) else listOf(StartChoice(StartKind.HOUR, hour), exact)
     }
 
     /**

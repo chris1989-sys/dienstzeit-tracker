@@ -10,7 +10,7 @@ import io.github.chris1989sys.dienstzeittracker.core.TallyMath
 /**
  * Eine Schicht. Solange [endMillis] leer ist, läuft der Dienst noch ("aktiv").
  * Alle Zeiten sind Millisekunden seit 1970 (Systemuhr), damit sie einen Neustart überstehen.
- * [startMillis] ist der offizielle Dienstbeginn – auf Wunsch korrigiert (aufgerundet, abgerundet
+ * [startMillis] ist der offizielle Dienstbeginn – auf Wunsch korrigiert (volle Stunde
  * oder frei eingegeben), unabhängig vom Moment des Tipps auf „Dienstbeginn“.
  */
 @Entity(tableName = "shifts")

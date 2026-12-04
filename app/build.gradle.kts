@@ -29,6 +29,33 @@ val keystoreProps = Properties().apply {
 val googleLoginClientId = "163544678720-p04p3ba002d7u260qi7tkjnskeph3k0i.apps.googleusercontent.com"
 val googleLoginScheme = "com.googleusercontent.apps." + googleLoginClientId.removeSuffix(".apps.googleusercontent.com")
 
+/**
+ * „Was ist neu?“: die Punkte zur Version [version] aus NEUES.md (Zeilen „- …“ unter „## <Version>“).
+ * Punkte mit „[Web]“ gelten nur für die Web-App und fallen hier weg, „[App]“ wird entfernt.
+ */
+fun whatsNew(version: String): String {
+    val lines = rootProject.file("NEUES.md").readLines(Charsets.UTF_8)
+    val start = lines.indexOfFirst { it.trim() == "## $version" }
+    if (start < 0) return ""
+    return lines.drop(start + 1).takeWhile { !it.startsWith("## ") }
+        .map { it.trim() }
+        .filter { it.startsWith("- ") && !it.startsWith("- [Web] ") }
+        .joinToString("\n") { it.removePrefix("- ").removePrefix("[App] ") }
+}
+
+/** Text als Java-Zeichenkette für BuildConfig; Sonderzeichen als \uXXXX (unabhängig von der Kodierung). */
+fun javaString(text: String): String = buildString {
+    append('"')
+    for (c in text) when {
+        c == '\\' -> append("\\\\")
+        c == '"' -> append("\\\"")
+        c == '\n' -> append("\\n")
+        c.code < 32 || c.code > 126 -> append("\\u%04x".format(c.code))
+        else -> append(c)
+    }
+    append('"')
+}
+
 android {
     namespace = "io.github.chris1989sys.dienstzeittracker"
     compileSdk = 36
@@ -39,6 +66,9 @@ android {
         targetSdk = 36
         versionCode = versionProps.getProperty("versionCode").trim().toInt()
         versionName = versionProps.getProperty("versionName").trim()
+
+        // „Was ist neu?“ neben der Versionsnummer (aus NEUES.md im Projektordner).
+        buildConfigField("String", "WHATS_NEW", javaString(whatsNew(versionProps.getProperty("versionName").trim())))
 
         // Repository, in dem der In-App-Update-Check nach neuen Versionen sucht.
         buildConfigField("String", "GITHUB_REPO", "\"chris1989-sys/dienstzeit-tracker\"")

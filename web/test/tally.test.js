@@ -6,7 +6,7 @@ import {
   emptyTally, emptyCategories, shown, PANNEN_ARTEN, MITGLIEDER_ARTEN,
 } from '../src/tally.js';
 import {
-  startChoices, roundUpHalfHour, roundDownHalfHour, resolveClock, parseClock, checkStart, formatTime, formatDate,
+  startChoices, roundToHour, resolveClock, parseClock, checkStart, formatTime, formatDate,
   canContinue, START_FUTURE_MS, AUTO_END_MS,
 } from '../src/shiftmath.js';
 import { Store } from '../src/store.js';
@@ -145,15 +145,16 @@ test('Startseite und Aufschlüsselung richten sich nach den Haken', () => {
 
 // ------------------------------------------------------------------ Zeitkorrektur
 
-test('Dienstbeginn: genau, aufgerundet und abgerundet auf volle oder halbe Stunde', () => {
+test('Dienstbeginn: zuerst die nächstgelegene volle Stunde, dann genau so', () => {
   const show = (t) => startChoices(t).map((c) => c.kind + ' ' + formatTime(c.time));
-  assert.deepEqual(show(at(6, 12, 40)), ['exact 06:12', 'up 06:30', 'down 06:00']);
-  assert.deepEqual(show(at(5, 47)), ['exact 05:47', 'up 06:00', 'down 05:30']);
+  assert.deepEqual(show(at(6, 12, 40)), ['hour 06:00', 'exact 06:12']);
+  assert.deepEqual(show(at(5, 47)), ['hour 06:00', 'exact 05:47']);
+  assert.deepEqual(show(at(9, 30)), ['hour 10:00', 'exact 09:30'], 'ab halb: nächste Stunde');
+  assert.deepEqual(show(at(10, 29, 59)), ['hour 10:00', 'exact 10:29'], 'bis 29: diese Stunde');
   assert.deepEqual(show(at(6, 0, 20)), ['exact 06:00'], 'genau zur vollen Stunde: nichts zu runden');
-  assert.deepEqual(show(at(13, 30)), ['exact 13:30']);
-  assert.equal(formatDate(roundUpHalfHour(at(23, 45))), 'Fr., 04.12.2026', 'über Mitternacht');
-  assert.equal(formatTime(roundDownHalfHour(at(0, 10, 0, 4))), '00:00');
-  for (const choice of startChoices(at(6, 1))) assert.ok(choice.time - at(6, 1) < START_FUTURE_MS);
+  assert.equal(formatDate(roundToHour(at(23, 45))), 'Fr., 04.12.2026', 'über Mitternacht');
+  assert.equal(formatTime(roundToHour(at(0, 20, 0, 4))), '00:00');
+  for (let m = 0; m < 60; m++) for (const choice of startChoices(at(6, m))) assert.ok(choice.time - at(6, m) <= START_FUTURE_MS);
 });
 
 test('Freie Eingabe: Uhrzeit lesen und dem richtigen Tag zuordnen', () => {

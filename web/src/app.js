@@ -1,7 +1,7 @@
 // Oberfläche der Web-App: verbindet die Anzeige (static/index.html) mit dem Stand auf dem Gerät
 // (store.js), dem Abgleich (sync.js) und den Freunde-Funktionen (friends.js).
 import { signOut, deleteUser } from '@firebase/auth';
-import { APP_VERSION, DEV } from './config.js';
+import { APP_VERSION, DEV, WHATS_NEW } from './config.js';
 import { Store, STORAGE_KEY } from './store.js';
 import { Sync } from './sync.js';
 import { auth, rest, onUser, watch, watchConnected, setLive } from './cloud.js';
@@ -567,6 +567,14 @@ function openModal(dialog) {
   }
 }
 
+/** „Was ist neu?“: die Punkte zu dieser Version (beim Bauen aus NEUES.md übernommen). */
+function openWhatsNew() {
+  setText('whatsNewTitle', 'Neu in Version ' + APP_VERSION);
+  const points = WHATS_NEW.length ? WHATS_NEW : ['Zu dieser Version gibt es keine Angaben.'];
+  $('whatsNewList').replaceChildren(...points.map((point) => el('li', { text: point })));
+  openModal($('whatsNewDialog'));
+}
+
 function closeModal(dialog) {
   if (typeof dialog.showModal === 'function') {
     if (dialog.open) dialog.close();
@@ -608,7 +616,7 @@ function onContinue(yes) {
 
 // ------------------------------------------------------------------ Dienstbeginn korrigieren
 
-const START_KIND = { up: 'aufgerundet', down: 'abgerundet' };
+const START_KIND = { hour: 'volle Stunde' };
 
 function startProblemText(problem) {
   const last = store.lastFinished();
@@ -619,7 +627,7 @@ function startProblemText(problem) {
 }
 
 /**
- * Abfrage zum Dienstbeginn: drei Schnellauswahlen (genau, aufgerundet, abgerundet) und eine freie
+ * Abfrage zum Dienstbeginn: Schnellauswahl (nächstgelegene volle Stunde, genau) und eine freie
  * Uhrzeit. `initial` = direkt nach dem Tipp auf „Dienstbeginn“ (der Dienst läuft da schon).
  */
 function openStartDialog(initial) {
@@ -1289,6 +1297,8 @@ function bind() {
   $('helpButton').addEventListener('click', () => navigate('help'));
   $('historyButton').addEventListener('click', () => navigate('history'));
   $('accountButton').addEventListener('click', () => navigate('account'));
+  $('whatsNewButton').addEventListener('click', openWhatsNew);
+  $('whatsNewClose').addEventListener('click', () => closeModal($('whatsNewDialog')));
   $('friendsButton').addEventListener('click', () => navigate('friends'));
   $('friendsBarButton').addEventListener('click', () => navigate('friends'));
   $('friendsAccount').addEventListener('click', () => navigate('account'));

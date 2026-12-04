@@ -2,8 +2,15 @@
 // gedacht, im Browser ausgeliefert zu werden – der Schutz der Daten kommt allein aus den
 // Sicherheitsregeln der Datenbank (backend/database.rules.json).
 
-/** Version der Web-App (steht in der Hilfe; bei jeder Auslieferung erhöhen). */
-export const APP_VERSION = '1.0';
+/**
+ * Versionsnummer – dieselbe wie die der Android-App (version.properties), beim Bauen eingesetzt.
+ */
+// eslint-disable-next-line no-undef
+export const APP_VERSION = typeof __DZ_VERSION__ === 'undefined' ? '0' : __DZ_VERSION__;
+
+/** „Was ist neu?“: die Punkte zu dieser Version aus NEUES.md, beim Bauen eingesetzt. */
+// eslint-disable-next-line no-undef
+export const WHATS_NEW = typeof __DZ_WHATS_NEW__ === 'undefined' ? [] : __DZ_WHATS_NEW__;
 
 export const FIREBASE = {
   projectId: 'dienstzeit-tracker',

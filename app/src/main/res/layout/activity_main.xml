@@ -443,12 +443,28 @@
                 android:layout_marginTop="4dp"
                 android:text="@string/update_check" />
 
-            <TextView
-                android:id="@+id/versionText"
+            <!-- Versionsnummer und daneben „Was ist neu?“ -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_horizontal"
-                android:textAppearance="?attr/textAppearanceBodySmall" />
+                android:gravity="center"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/versionText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textAppearance="?attr/textAppearanceBodySmall" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/whatsNewButton"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:text="@string/whats_new"
+                    android:textAppearance="?attr/textAppearanceLabelMedium" />
+            </LinearLayout>
         </LinearLayout>
     </ScrollView>
 </LinearLayout>

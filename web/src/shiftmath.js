@@ -22,8 +22,8 @@ export const AUTO_END_MS = 645 * MINUTE_MS;
 /** Toleranz zwischen der Uhr des Geräts und der des Servers. */
 export const CLOCK_SKEW_MS = 15 * MINUTE_MS;
 /**
- * Den Dienstbeginn kann man beim Start auf die nächste volle oder halbe Stunde aufrunden – er
- * liegt dann bis zu 30 Minuten in der Zukunft.
+ * Den Dienstbeginn kann man beim Start auf die nächstgelegene volle Stunde runden – er liegt dann
+ * bis zu 30 Minuten in der Zukunft (09:30 Uhr wird 10:00 Uhr).
  */
 export const START_FUTURE_MS = 30 * MINUTE_MS;
 /** So weit zurück lässt sich der Dienstbeginn höchstens legen – sonst wäre der Dienst schon vorbei. */
@@ -96,34 +96,21 @@ export function floorMinute(ms) {
   return Math.floor(ms / MINUTE_MS) * MINUTE_MS;
 }
 
-/** Nächste volle oder halbe Stunde (Ortszeit); liegt die Minute schon darauf, bleibt sie. */
-export function roundUpHalfHour(t) {
+/** Nächstgelegene volle Stunde (Ortszeit): 09:30 bis 10:29 Uhr wird 10:00 Uhr. */
+export function roundToHour(t) {
   const d = new Date(floorMinute(t));
-  const m = d.getMinutes();
-  if (m % 30 === 0) return d.getTime();
-  d.setMinutes(m < 30 ? 30 : 60, 0, 0);
-  return d.getTime();
-}
-
-/** Vorherige volle oder halbe Stunde (Ortszeit); liegt die Minute schon darauf, bleibt sie. */
-export function roundDownHalfHour(t) {
-  const d = new Date(floorMinute(t));
-  d.setMinutes(d.getMinutes() < 30 ? 0 : 30, 0, 0);
+  d.setMinutes(d.getMinutes() >= 30 ? 60 : 0, 0, 0);
   return d.getTime();
 }
 
 /**
- * Die Schnellauswahl zum Dienstbeginn `t`: genau so, aufgerundet, abgerundet. Doppelte Uhrzeiten
- * fallen weg (wer um 06:00 tippt, bekommt nur „06:00“).
+ * Die Schnellauswahl zum Dienstbeginn `t`: zuerst die nächstgelegene volle Stunde, dann genau so.
+ * Liegt `t` schon auf der vollen Stunde, gibt es nur „genau so“.
  */
 export function startChoices(t) {
-  const minute = floorMinute(t);
-  const out = [{ kind: 'exact', time: t }];
-  const up = roundUpHalfHour(t);
-  const down = roundDownHalfHour(t);
-  if (up !== minute) out.push({ kind: 'up', time: up });
-  if (down !== minute) out.push({ kind: 'down', time: down });
-  return out;
+  const hour = roundToHour(t);
+  const exact = { kind: 'exact', time: t };
+  return hour === floorMinute(t) ? [exact] : [{ kind: 'hour', time: hour }, exact];
 }
 
 /**

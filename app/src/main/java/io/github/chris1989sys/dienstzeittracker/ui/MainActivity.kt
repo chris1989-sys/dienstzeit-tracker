@@ -130,6 +130,7 @@ class MainActivity : AppCompatActivity() {
         binding.updateCheckButton.setOnClickListener { checkForUpdate(manual = true) }
         binding.updateButton.setOnClickListener { onUpdateButton() }
         binding.versionText.text = getString(R.string.version_label, BuildConfig.VERSION_NAME)
+        binding.whatsNewButton.setOnClickListener { showWhatsNew() }
         binding.friendsButton.setOnClickListener { openFriends() }
         binding.friendsVisibleSwitch.setOnCheckedChangeListener { _, checked ->
             if (!updatingFriendsSwitch) {
@@ -233,6 +234,16 @@ class MainActivity : AppCompatActivity() {
      * laufen könnte (ShiftMath.canContinue). „Gehört dazu“ setzt ihn samt Zählern fort, „Neuer
      * Dienst“ führt zur Abfrage, ab wann der neue zählt.
      */
+    /** „Was ist neu?“: die Punkte zur installierten Version (beim Bauen aus NEUES.md übernommen). */
+    private fun showWhatsNew() {
+        val points = BuildConfig.WHATS_NEW.lines().filter { it.isNotBlank() }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.whats_new_title, BuildConfig.VERSION_NAME))
+            .setMessage(if (points.isEmpty()) getString(R.string.whats_new_empty) else points.joinToString("\n\n") { "•  $it" })
+            .setPositiveButton(R.string.ok, null)
+            .show()
+    }
+
     private fun showContinueDialog(previous: Shift, started: Shift) {
         if (isFinishing || isDestroyed) return
         startDialog?.dismiss()
@@ -263,7 +274,7 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------- Dienstbeginn korrigieren
 
     /**
-     * Abfrage zum Dienstbeginn: Schnellauswahl (genau, aufgerundet, abgerundet) und freie
+     * Abfrage zum Dienstbeginn: Schnellauswahl (nächstgelegene volle Stunde, genau) und freie
      * Uhrzeit. [initial] = direkt nach dem Tipp auf „Dienstbeginn“ (der Dienst läuft da schon).
      */
     private fun showStartDialog(base: Long, initial: Boolean) {
@@ -280,9 +291,8 @@ class MainActivity : AppCompatActivity() {
         val previousEnd = lastFinished?.endMillis
         for (choice in ShiftMath.startChoices(base)) {
             val kind = when (choice.kind) {
+                ShiftMath.StartKind.HOUR -> R.string.start_choice_hour
                 ShiftMath.StartKind.EXACT -> if (initial) R.string.start_choice_exact_initial else R.string.start_choice_exact
-                ShiftMath.StartKind.UP -> R.string.start_choice_up
-                ShiftMath.StartKind.DOWN -> R.string.start_choice_down
             }
             val button = ItemStartChoiceBinding.inflate(layoutInflater, view.startChoices, false).root
             button.text = getString(R.string.start_choice_time, ShiftFormat.time(choice.time)) + " · " + getString(kind)

@@ -12,6 +12,22 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const dev = process.argv.includes('--dev');
 const out = path.join(root, dev ? 'dist-dev' : 'dist');
 
+// Versionsnummer und „Was ist neu?“ teilt die Web-App mit der Android-App: version.properties und
+// NEUES.md im Projektordner. Punkte mit „[App]“ gelten nur für die Android-App.
+const project = path.join(root, '..');
+const appVersion = /^versionName=(.+)$/m.exec(fs.readFileSync(path.join(project, 'version.properties'), 'utf8'))[1].trim();
+function whatsNew(version) {
+  const lines = fs.readFileSync(path.join(project, 'NEUES.md'), 'utf8').split(/\r?\n/);
+  const start = lines.findIndex((line) => line.trim() === '## ' + version);
+  const points = [];
+  for (const line of start < 0 ? [] : lines.slice(start + 1)) {
+    if (line.startsWith('## ')) break;
+    const text = line.trim();
+    if (text.startsWith('- ') && !text.startsWith('- [App] ')) points.push(text.slice(2).replace(/^\[Web\] /, ''));
+  }
+  return points;
+}
+
 // Adressen der Testumgebung; mit der Umgebungsvariable DZ_DEV (JSON) überschreibbar.
 const devConfig = {
   auth: 'http://127.0.0.1:9099',
@@ -44,7 +60,11 @@ await build({
   minify: !dev,
   sourcemap: dev ? 'inline' : false,
   legalComments: 'linked',
-  define: { __DZ_DEV__: dev ? JSON.stringify(devConfig) : 'null' },
+  define: {
+    __DZ_DEV__: dev ? JSON.stringify(devConfig) : 'null',
+    __DZ_VERSION__: JSON.stringify(appVersion),
+    __DZ_WHATS_NEW__: JSON.stringify(whatsNew(appVersion)),
+  },
   logLevel: 'warning',
 });
 

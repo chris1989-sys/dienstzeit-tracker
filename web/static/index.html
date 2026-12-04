@@ -145,7 +145,7 @@
 
       <button id="historyButton" class="button outline big" type="button">Historie</button>
       <button id="accountButton" class="button text" type="button">Konto und Sicherung</button>
-      <p id="versionText" class="small center muted"></p>
+      <p class="small center muted version-row"><span id="versionText"></span> <button id="whatsNewButton" class="text-button" type="button">Was ist neu?</button></p>
     </section>
 
     <!-- ================================================================ Historie -->
@@ -327,7 +327,7 @@
       </div>
       <div class="card">
         <h2>Dienstbeginn anpassen</h2>
-        <p class="small">Nach dem Tipp auf „Dienstbeginn“ bist du sofort im Dienst – auch für deine Freunde. Gleichzeitig fragt die App, ab wann dein Dienst zählt: genau jetzt, aufgerundet auf die nächste volle oder halbe Stunde oder abgerundet auf die vorherige. Für größere Abweichungen – etwa wenn du dich zwei Stunden zu spät angemeldet hast – gibst du die Uhrzeit frei ein. Diese Zeit gilt dann für alles: Prozentanzeige, Hinweise und das automatische Dienstende. Später änderst du sie über „Dienstbeginn ändern“ unter der Uhrzeit.</p>
+        <p class="small">Nach dem Tipp auf „Dienstbeginn“ bist du sofort im Dienst – auch für deine Freunde. Gleichzeitig fragt die App, ab wann dein Dienst zählt: zuerst die nächstgelegene volle Stunde (09:30 bis 10:29 Uhr wird 10:00 Uhr), dann genau jetzt. Für größere Abweichungen – etwa wenn du dich zwei Stunden zu spät angemeldet hast – gibst du die Uhrzeit frei ein. Diese Zeit gilt dann für alles: Prozentanzeige, Hinweise und das automatische Dienstende. Später änderst du sie über „Dienstbeginn ändern“ unter der Uhrzeit.</p>
         <p class="small">Versehentlich „Dienstende“ getippt? Beim nächsten „Dienstbeginn“ fragt die App, ob er zum vorherigen Dienst gehört – dann läuft dieser samt Zählern einfach weiter.</p>
       </div>
       <div class="card">
@@ -370,6 +370,15 @@
       <div class="choice-buttons">
         <button id="continueYes" class="button tonal" type="button">Gehört dazu</button>
         <button id="continueNo" class="button outline" type="button">Neuer Dienst</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="whatsNewDialog" class="dialog">
+    <form method="dialog">
+      <h2 id="whatsNewTitle">Was ist neu?</h2>
+      <ul id="whatsNewList" class="whats-new"></ul>
+      <div class="dialog-actions">
+        <button id="whatsNewClose" class="text-button strong" type="button">OK</button>
       </div>
     </form>
   </dialog>

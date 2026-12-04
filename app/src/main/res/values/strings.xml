@@ -28,6 +28,9 @@
     <string name="snack_notifications_off">Benachrichtigungen sind ausgeschaltet – Hinweise kommen so nicht an.</string>
     <string name="snack_notifications_action">Einschalten</string>
     <string name="version_label">Version %1$s</string>
+    <string name="whats_new">Was ist neu?</string>
+    <string name="whats_new_title">Neu in Version %1$s</string>
+    <string name="whats_new_empty">Zu dieser Version gibt es keine Angaben.</string>
 
     <!-- Historie -->
     <string name="history_button">Historie</string>
@@ -268,8 +271,7 @@
     <string name="start_dialog_text">Ab wann zählt dein Dienst?</string>
     <string name="start_choice_exact_initial">genau jetzt</string>
     <string name="start_choice_exact">wie bisher</string>
-    <string name="start_choice_up">aufgerundet</string>
-    <string name="start_choice_down">abgerundet</string>
+    <string name="start_choice_hour">volle Stunde</string>
     <string name="start_choice_time">%1$s Uhr</string>
     <string name="start_other">Andere Uhrzeit …</string>
     <string name="start_keep">Passt so</string>
@@ -353,7 +355,7 @@
     <string name="cat_upgradePremium">Upgrade auf Premium</string>
 
     <string name="help_start_title">Dienstbeginn anpassen</string>
-    <string name="help_start_text">Nach dem Tipp auf „Dienstbeginn“ bist du sofort im Dienst – auch für deine Freunde. Gleichzeitig fragt die App, ab wann dein Dienst zählt: genau jetzt, aufgerundet auf die nächste volle oder halbe Stunde oder abgerundet auf die vorherige.
+    <string name="help_start_text">Nach dem Tipp auf „Dienstbeginn“ bist du sofort im Dienst – auch für deine Freunde. Gleichzeitig fragt die App, ab wann dein Dienst zählt: zuerst die nächstgelegene volle Stunde (09:30 bis 10:29 Uhr wird 10:00 Uhr), dann genau jetzt.
 
 Für größere Abweichungen – etwa wenn du dich zwei Stunden zu spät angemeldet hast – gibst du die Uhrzeit frei ein. Diese Zeit gilt dann für alles: Prozentanzeige, Hinweise und das automatische Dienstende. Später änderst du sie über „Dienstbeginn ändern“ unter der Uhrzeit.
 

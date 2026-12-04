@@ -31,8 +31,8 @@ Spätere Versionen findet die App selbst („Update verfügbar“) und installie
   vorherige Dienst noch laufen könnte, wird gefragt, ob es zum vorherigen Dienst gehört – dann
   läuft dieser samt Zählern weiter.
 - **Dienstbeginn anpassen:** Nach dem Tipp auf „Dienstbeginn“ ist man sofort im Dienst (auch
-  für Freunde). Eine kurze Abfrage bietet „genau jetzt“, die nächste volle oder halbe Stunde
-  (aufgerundet) und die vorherige (abgerundet) an, dazu eine freie, minutengenaue Uhrzeit –
+  für Freunde). Eine kurze Abfrage bietet zuerst die nächstgelegene volle Stunde (09:30 bis
+  10:29 Uhr wird 10:00 Uhr), dann „genau jetzt“ und eine freie, minutengenaue Uhrzeit –
   etwa wenn man sich zwei Stunden zu spät angemeldet hat. Die gewählte Zeit gilt für alles:
   Prozent, Hinweise, automatisches Dienstende. Später geht es über „Dienstbeginn ändern“.
 - **Fortschritt** in Prozent von 8 Stunden (480 Minuten, Pause inklusive). Die Zahl läuft
@@ -206,3 +206,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File release.ps1
 
 Das Skript zählt die Versionsnummer hoch, lässt die Tests laufen, baut die signierte APK,
 prüft den Fingerabdruck der Signatur und legt den GitHub-Release samt APK an.
+
+Was eine Version Neues bringt, steht vorher in [`NEUES.md`](NEUES.md) (Abschnitt
+`## <Version>`). App und Web-App zeigen diese Punkte unter „Was ist neu?“ neben der
+Versionsnummer, die Release-Seite ebenso; fehlt der Abschnitt, bricht das Skript ab.
