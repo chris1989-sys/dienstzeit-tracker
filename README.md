@@ -56,7 +56,9 @@ Spätere Versionen findet die App selbst („Update verfügbar“) und installie
   Unterkategorie – ebenso in der Historie. Ohne Haken bleibt alles wie bisher.
 - **Hinweise** bei 50 % („Die Hälfte hast du geschafft, weiter so.“), nach 420 Minuten
   („Nur noch 1 Stunde, gleich ist Feierabend.“) und 8:45 Stunden nach Dienstbeginn
-  („Achte auf deine 2. Pause vor der 9. Stunde.“).
+  („Achte auf deine 2. Pause vor der 9. Stunde.“). Wurde im Dienst eine Batterie verkauft,
+  erinnert die App 7:45 Stunden nach Dienstbeginn an den Tagesabschluss am EC-Gerät (wird die
+  erste Batterie erst später gezählt, sofort).
 - **Historie** aller Schichten (Datum, Beginn, Ende, Dauer und Zähler), unbegrenzt gespeichert.
 - **Zuverlässig im Hintergrund**: Vordergrund-Dienst mit Dauerbenachrichtigung, System-Wecker
   als Sicherheitsnetz, Fortsetzen nach einem Neustart des Handys.

@@ -8,6 +8,18 @@ import org.junit.Test
 
 class ShiftMathTest {
 
+    @Test
+    fun `Tagesabschluss am EC-Geraet ab 7 Stunden 45, nur mit Batterie`() {
+        val min = ShiftMath.MINUTE_MS
+        assertEquals(465 * min, ShiftMath.EC_CLOSE_MS)
+        assertFalse(ShiftMath.ecCloseDue(464 * min, 1, notified = false))
+        assertTrue(ShiftMath.ecCloseDue(465 * min, 1, notified = false))
+        assertFalse("ohne Batterie nie", ShiftMath.ecCloseDue(500 * min, 0, notified = false))
+        assertFalse("schon gemeldet", ShiftMath.ecCloseDue(500 * min, 2, notified = true))
+        assertTrue(ShiftMath.ecCloseDue(644 * min, 1, notified = false))
+        assertFalse("nach dem automatischen Dienstende nicht mehr", ShiftMath.ecCloseDue(645 * min, 1, notified = false))
+    }
+
     private fun min(minutes: Long) = minutes * ShiftMath.MINUTE_MS
 
     @Test

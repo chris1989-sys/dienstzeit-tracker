@@ -318,3 +318,35 @@ test('Wartet etwas auf Übertragung?', () => {
   store.setVisible(false);
   assert.equal(store.hasPending(T0), true);
 });
+
+test('Tagesabschluss am EC-Gerät: 7:45 Std. nach Beginn, nur mit verkaufter Batterie, einmal je Dienst', () => {
+  const store = fresh();
+  store.startShift(T0);
+  assert.equal(store.tick(T0 + 465 * MIN).ecClose, undefined, 'ohne Batterie nichts');
+  store.changeCount('batterien', null, 1, T0 + 470 * MIN);
+  assert.equal(store.tick(T0 + 470 * MIN).ecClose, 1, 'erste Batterie erst nach 7:45: sofort');
+  assert.equal(store.tick(T0 + 471 * MIN).ecClose, undefined, 'nicht zweimal');
+  const reopened = new Store(store.storage);
+  reopened.changeCount('batterien', null, 1, T0 + 480 * MIN);
+  assert.equal(reopened.tick(T0 + 480 * MIN).ecClose, undefined, 'auch nicht nach dem erneuten Öffnen oder mit der zweiten Batterie');
+
+  // nächster Dienst: Batterien schon vorher verkauft – genau 7:45 Std. nach Beginn
+  const T1 = T0 + 14 * HOUR;
+  reopened.endShift(T0 + 9 * HOUR);
+  reopened.startShift(T1);
+  reopened.changeCount('batterien', null, 1, T1 + 60 * MIN);
+  reopened.changeCount('batterien', null, 1, T1 + 61 * MIN);
+  assert.equal(reopened.tick(T1 + 464 * MIN).ecClose, undefined, 'eine Minute vorher noch nicht');
+  assert.equal(reopened.tick(T1 + 465 * MIN).ecClose, 2, 'mit der Zahl der Batterien');
+  assert.equal(reopened.tick(T1 + 466 * MIN).ecClose, undefined);
+});
+
+test('Tagesabschluss: später korrigierter Beginn wiederholt nichts, was schon fällig war', () => {
+  const store = fresh();
+  store.startShift(T0 + 470 * MIN);
+  store.changeCount('batterien', null, 1, T0 + 470 * MIN);
+  assert.equal(store.correctStart(T0, T0 + 470 * MIN), null, 'Beginn 7:50 Std. früher');
+  assert.equal(store.tick(T0 + 470 * MIN).ecClose, 1, 'jetzt fällig');
+  assert.equal(store.correctStart(T0 + 5 * MIN, T0 + 471 * MIN), null, 'noch einmal leicht verschoben');
+  assert.equal(store.tick(T0 + 471 * MIN).ecClose, undefined, 'weiter fällig: nicht noch einmal');
+});

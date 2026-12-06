@@ -9,7 +9,7 @@
 //
 // Dieses Modul kennt weder Firebase noch die Oberfläche; so lässt es sich mit Node testen.
 import {
-  AUTO_END_MS, HALF_MS, LAST_HOUR_MS, SECOND_BREAK_MS, PANNEN_MAX, START_FUTURE_MS, evaluate, checkStart, canContinue,
+  AUTO_END_MS, HALF_MS, LAST_HOUR_MS, SECOND_BREAK_MS, EC_CLOSE_MS, ecCloseDue, PANNEN_MAX, START_FUTURE_MS, evaluate, checkStart, canContinue,
 } from './shiftmath.js';
 import { desiredStatus, notifyMode } from './friendsmath.js';
 import {
@@ -104,6 +104,7 @@ export function sanitize(raw) {
       lastHour: raw.hints.lastHour === true,
       secondBreak: raw.hints.secondBreak === true,
     };
+    if (raw.hints.ecClose === true) state.hints.ecClose = true;
   }
   state.uid = typeof raw.uid === 'string' && raw.uid ? raw.uid : null;
   state.visible = raw.visible !== false;
@@ -238,6 +239,7 @@ export class Store {
       lastHour: !!old && old.lastHour && elapsed >= LAST_HOUR_MS,
       secondBreak: !!old && old.secondBreak && elapsed >= SECOND_BREAK_MS,
     };
+    if (old && old.ecClose === true && elapsed >= EC_CLOSE_MS) s.hints.ecClose = true;
     s.shift = shiftOf({ ...s.shift, start }, changedAt(now, start));
     s.shiftDirty = true;
     s.shiftChangedAt = now;
@@ -278,6 +280,7 @@ export class Store {
     // Was vor dem Dienstende schon fällig war, wird nicht noch einmal gemeldet – alles Spätere schon.
     const elapsed = Math.max(0, now - start);
     s.hints = { start, half: elapsed >= HALF_MS, lastHour: elapsed >= LAST_HOUR_MS, secondBreak: elapsed >= SECOND_BREAK_MS };
+    if (elapsed >= EC_CLOSE_MS && s.shift.batterien > 0) s.hints.ecClose = true;
     this.tick(now); // falls inzwischen sogar das automatische Dienstende erreicht ist
     this.save();
     return true;
@@ -330,7 +333,8 @@ export class Store {
    * Prüft den laufenden Dienst: 10:45 Stunden nach Beginn (10 Stunden Arbeitszeit + 45 Minuten
    * Pause) wird er automatisch beendet, fällige Hinweise werden gemeldet. Darf beliebig oft
    * aufgerufen werden.
-   * Ergebnis: { autoEnded: Eintrag | null, half, lastHour, secondBreak } (true = jetzt anzeigen)
+   * Ergebnis: { autoEnded: Eintrag | null, half, lastHour, secondBreak } (true = jetzt anzeigen),
+   * dazu ecClose (Zahl der Batterien), wenn die Erinnerung an den Tagesabschluss fällig ist.
    */
   tick(now) {
     const s = this.state;
@@ -345,16 +349,19 @@ export class Store {
       result.autoEnded = this.endShift(s.shift.start + AUTO_END_MS, true);
       return result;
     }
-    if (tick.markHalf || tick.markLastHour || tick.markSecondBreak || s.hints !== hints) {
+    const ecDue = ecCloseDue(elapsed, s.shift.batterien || 0, hints.ecClose === true);
+    if (tick.markHalf || tick.markLastHour || tick.markSecondBreak || ecDue || s.hints !== hints) {
       s.hints = {
         start: s.shift.start,
         half: hints.half || tick.markHalf,
         lastHour: hints.lastHour || tick.markLastHour,
         secondBreak: hints.secondBreak === true || tick.markSecondBreak,
       };
+      if (hints.ecClose === true || ecDue) s.hints.ecClose = true;
       result.half = tick.sendHalf;
       result.lastHour = tick.sendLastHour;
       result.secondBreak = tick.sendSecondBreak;
+      if (ecDue) result.ecClose = s.shift.batterien;
       this.save();
     }
     return result;

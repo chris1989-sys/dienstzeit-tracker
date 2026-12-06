@@ -14,6 +14,25 @@ export const LAST_HOUR_MS = 420 * MINUTE_MS;
 export const SECOND_BREAK_MS = 525 * MINUTE_MS;
 /** Danach käme sie zu spät: 9 Stunden Arbeitszeit sind 9:30 Stunden nach Dienstbeginn erreicht. */
 export const SECOND_BREAK_UNTIL_MS = 570 * MINUTE_MS;
+/** 7:45 Stunden nach Dienstbeginn: Erinnerung an den Tagesabschluss am EC-Gerät. */
+export const EC_CLOSE_MS = 465 * MINUTE_MS;
+export const EC_CLOSE_TITLE = 'Tagesabschluss am EC-Gerät';
+
+/** Text der Erinnerung an den Tagesabschluss (n = verkaufte Batterien). */
+export function ecCloseText(n) {
+  return n === 1
+    ? 'Heute wurde eine Batterie verkauft – denk an den Tagesabschluss am EC-Gerät.'
+    : 'Heute wurden ' + n + ' Batterien verkauft – denk an den Tagesabschluss am EC-Gerät.';
+}
+
+/**
+ * Erinnerung an den Tagesabschluss am EC-Gerät: ab 7:45 Stunden nach Dienstbeginn, aber nur, wenn
+ * in diesem Dienst eine Batterie verkauft wurde – wird die erste Batterie erst später gezählt,
+ * kommt sie sofort. Einmal je Dienst (wie in der Android-App, ShiftMath.ecCloseDue).
+ */
+export function ecCloseDue(elapsed, batterien, notified) {
+  return !notified && batterien > 0 && elapsed >= EC_CLOSE_MS && elapsed < AUTO_END_MS;
+}
 /**
  * Automatisches Dienstende nach 10 Stunden Arbeitszeit. Gezählt wird ab Dienstbeginn, also samt
  * Pausen (30 Minuten bis 9 Stunden Arbeitszeit, 45 Minuten darüber): 10:00 + 0:45 = 10:45 Stunden.

@@ -132,7 +132,8 @@ class ShiftRepository(context: Context, private val dao: ShiftDao) {
     }
 
     /**
-     * Prüft die laufende Schicht: zeigt fällige Hinweise (50 %, noch 1 Stunde, zweite Pause) und
+     * Prüft die laufende Schicht: zeigt fällige Hinweise (50 %, noch 1 Stunde, zweite Pause,
+     * Tagesabschluss am EC-Gerät, wenn eine Batterie verkauft wurde) und
      * beendet sie 10:45 Stunden nach Beginn automatisch (10 Stunden Arbeitszeit + 45 Minuten
      * Pause). Darf beliebig oft aufgerufen werden.
      * Liefert die weiterhin laufende Schicht oder null.
@@ -146,6 +147,11 @@ class ShiftRepository(context: Context, private val dao: ShiftDao) {
             finish(shift, shift.startMillis + ShiftMath.AUTO_END_MS, auto = true)
             Notifications.showAutoEnded(app)
             return@atomic null
+        }
+        val hints = HintPrefs(app)
+        if (ShiftMath.ecCloseDue(elapsed, shift.batterien, hints.ecCloseShownFor == shift.id)) {
+            hints.ecCloseShownFor = shift.id
+            Notifications.showEcClose(app, shift.batterien)
         }
         if (!result.markHalf && !result.markLastHour && !result.markSecondBreak) return@atomic shift
 

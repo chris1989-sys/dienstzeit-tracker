@@ -18,9 +18,10 @@ export const HISTORY_REFRESH_MS = 10 * 60_000;
 export const DEVICE_REFRESH_MS = 24 * 60 * 60_000;
 /**
  * Fassung dieser App im Geräte-Eintrag: welche Push-Nachrichten ihr Service Worker kennt. Ab 2
- * schickt der Push-Dienst auch "… ist nicht mehr im Dienst" (ältere würden sie still verwerfen).
+ * schickt der Push-Dienst auch "… ist nicht mehr im Dienst", ab 3 die Erinnerung an den
+ * Tagesabschluss am EC-Gerät (ältere würden sie still verwerfen).
  */
-export const DEVICE_VERSION = 2;
+export const DEVICE_VERSION = 3;
 /** Wartezeiten nach einem gescheiterten Lauf (kein Netz); der letzte Wert gilt für alle weiteren. */
 export const RETRY_DELAYS_MS = [5_000, 15_000, 30_000, 60_000, 120_000];
 /** So viele Schichten gehen höchstens in einen Schreibzugriff. */

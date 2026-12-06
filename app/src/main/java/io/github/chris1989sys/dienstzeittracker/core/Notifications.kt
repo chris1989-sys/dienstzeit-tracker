@@ -37,6 +37,7 @@ object Notifications {
     private const val ID_AUTO_END = 4
     private const val ID_ENDED = 5
     private const val ID_SECOND_BREAK = 6
+    private const val ID_EC_CLOSE = 7
 
     /** So lange bleibt "Dienst beendet – Rückgängig" nach einem Dienstende aus der Benachrichtigung stehen. */
     private const val ENDED_TIMEOUT_MS = 2 * 60_000L
@@ -167,6 +168,15 @@ object Notifications {
             ID_SECOND_BREAK,
             context.getString(R.string.notif_second_break_title),
             context.getString(R.string.notif_second_break_text),
+        )
+
+    /** 7:45 Stunden nach Dienstbeginn, wenn eine Batterie verkauft wurde: Tagesabschluss am EC-Gerät. */
+    fun showEcClose(context: Context, batterien: Int) =
+        showHint(
+            context,
+            ID_EC_CLOSE,
+            context.getString(R.string.notif_ec_close_title),
+            context.resources.getQuantityString(R.plurals.notif_ec_close_text, batterien, batterien),
         )
 
     fun showAutoEnded(context: Context) =

@@ -77,7 +77,7 @@
     <string name="channel_progress_name">Laufender Dienst</string>
     <string name="channel_progress_desc">Dauerbenachrichtigung mit dem Fortschritt der Schicht</string>
     <string name="channel_hints_name">Hinweise zur Schicht</string>
-    <string name="channel_hints_desc">Halbzeit, letzte Stunde, 2. Pause und automatisches Dienstende</string>
+    <string name="channel_hints_desc">Halbzeit, letzte Stunde, 2. Pause, Tagesabschluss am EC-Gerät und automatisches Dienstende</string>
     <string name="notif_ongoing_title_plain">Dienst läuft</string>
     <string name="notif_ongoing_title">Dienst läuft · %1$d %%</string>
     <string name="notif_ongoing_title_over">Dienst läuft · %1$d %% (Überstunden)</string>
@@ -96,6 +96,11 @@
     <string name="notif_auto_end_title">Dienst automatisch beendet</string>
     <string name="notif_second_break_title">2. Pause</string>
     <string name="notif_second_break_text">Achte auf deine 2. Pause vor der 9. Stunde.</string>
+    <string name="notif_ec_close_title">Tagesabschluss am EC-Gerät</string>
+    <plurals name="notif_ec_close_text">
+        <item quantity="one">Heute wurde eine Batterie verkauft – denk an den Tagesabschluss am EC-Gerät.</item>
+        <item quantity="other">Heute wurden %d Batterien verkauft – denk an den Tagesabschluss am EC-Gerät.</item>
+    </plurals>
     <string name="notif_auto_end_text">Nach 10 Stunden Arbeitszeit (10:45 Std. seit Dienstbeginn, mit Pausen) wurde das Dienstende automatisch gespeichert.</string>
 
     <!-- Erster Start -->
@@ -107,7 +112,7 @@
     <!-- Hilfe -->
     <string name="help_title">Hilfe</string>
     <string name="help_times_title">Zeiten und Pausen</string>
-    <string name="help_times_text">100 % sind 8 Stunden seit Dienstbeginn – die 30 Minuten Pause sind darin schon enthalten.\n\nBis 9 Stunden Arbeitszeit gehören 30 Minuten Pause dazu, darüber 45 Minuten. Deshalb erinnert die App 8:45 Stunden nach Dienstbeginn an die 2. Pause.\n\nNach 10 Stunden Arbeitszeit – das ist 10:45 Stunden nach Dienstbeginn – wird der Dienst automatisch beendet.</string>
+    <string name="help_times_text">100 % sind 8 Stunden seit Dienstbeginn – die 30 Minuten Pause sind darin schon enthalten.\n\nBis 9 Stunden Arbeitszeit gehören 30 Minuten Pause dazu, darüber 45 Minuten. Deshalb erinnert die App 8:45 Stunden nach Dienstbeginn an die 2. Pause.\n\nWurde im Dienst eine Batterie verkauft, erinnert die App 7:45 Stunden nach Dienstbeginn an den Tagesabschluss am EC-Gerät.\n\nNach 10 Stunden Arbeitszeit – das ist 10:45 Stunden nach Dienstbeginn – wird der Dienst automatisch beendet.</string>
     <string name="help_notif_title">Benachrichtigungen kommen nicht?</string>
     <string name="help_notif_text">Prüfe, ob Benachrichtigungen für die App erlaubt sind – auch die Kategorien „Laufender Dienst“ und „Hinweise zur Schicht“ sowie, falls du die Freunde-Funktion nutzt, „Freunde im Dienst“.</string>
     <string name="help_notif_button">Benachrichtigungs-Einstellungen öffnen</string>

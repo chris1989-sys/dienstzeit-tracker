@@ -36,6 +36,10 @@ object ShiftMath {
     const val LAST_HOUR_MS = LAST_HOUR_MIN * MINUTE_MS
     const val SECOND_BREAK_MS = SECOND_BREAK_MIN * MINUTE_MS
     const val SECOND_BREAK_UNTIL_MS = SECOND_BREAK_UNTIL_MIN * MINUTE_MS
+
+    /** 7:45 Stunden nach Dienstbeginn: Erinnerung an den Tagesabschluss am EC-Gerät. */
+    const val EC_CLOSE_MIN = 465L
+    const val EC_CLOSE_MS = EC_CLOSE_MIN * MINUTE_MS
     const val AUTO_END_MS = AUTO_END_MIN * MINUTE_MS
 
     /**
@@ -115,6 +119,14 @@ object ShiftMath {
             sendSecondBreak = markSecondBreak && elapsedMs < SECOND_BREAK_UNTIL_MS,
         )
     }
+
+    /**
+     * Erinnerung an den Tagesabschluss am EC-Gerät: ab 7:45 Stunden nach Dienstbeginn, aber nur,
+     * wenn in dieser Schicht eine Batterie verkauft wurde – wird die erste Batterie erst später
+     * gezählt, kommt sie sofort. Einmal je Schicht.
+     */
+    fun ecCloseDue(elapsedMs: Long, batterien: Int, notified: Boolean): Boolean =
+        !notified && batterien > 0 && elapsedMs >= EC_CLOSE_MS && elapsedMs < AUTO_END_MS
 
     // ------------------------------------------------------------- Dienstbeginn korrigieren
 

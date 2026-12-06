@@ -919,6 +919,7 @@ function onTick() {
   if (shift && result.half) localNote('Halbzeit', 'Die Hälfte hast du geschafft, weiter so.', 'dienst-' + shift.start + '-halb', '/');
   if (shift && result.lastHour) localNote('Fast geschafft', 'Nur noch 1 Stunde, gleich ist Feierabend.', 'dienst-' + shift.start + '-stunde', '/');
   if (shift && result.secondBreak) localNote('2. Pause', 'Achte auf deine 2. Pause vor der 9. Stunde.', 'dienst-' + shift.start + '-pause', '/');
+  if (shift && result.ecClose) localNote(M.EC_CLOSE_TITLE, M.ecCloseText(result.ecClose), 'dienst-' + shift.start + '-ec', '/');
   render();
 }
 

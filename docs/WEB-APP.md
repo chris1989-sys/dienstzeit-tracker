@@ -31,7 +31,7 @@ Schaltflächen den Hinweis „Dieses Gerät ist für die Web-App zu alt“ (Absc
 | Ohne Anmeldung | Der Tracker arbeitet nur im Speicher des Browsers. Es wird keine Verbindung zur Datenbank aufgebaut. |
 | Mit Anmeldung | Der laufende Dienst und die Historie liegen zusätzlich im Konto (`/shift`, `/history`) – samt aller Zähler –, die Einstellungen unter `/settings`, dazu „Freunde im Dienst“ wie in der Android-App. |
 | Freunde | Wie in der Android-App. Zu Freunden im Dienst stehen das voraussichtliche Dienstende (8 Stunden nach Beginn) und die Restzeit, danach die Überstunden. Offene Freundschaftsanfragen zeigt eine rote Zahl am Freunde-Symbol in der Kopfzeile. |
-| Hinweise | Bei 50 %, eine Stunde vor Schluss, 8:45 Stunden nach Dienstbeginn („Achte auf deine 2. Pause vor der 9. Stunde.“) und beim automatischen Dienstende. Ist die Seite offen, zeigt sie den Hinweis selbst; ist sie zu, kommt er als Push-Nachricht vom Push-Dienst (Abschnitt 6). |
+| Hinweise | Bei 50 %, eine Stunde vor Schluss, 8:45 Stunden nach Dienstbeginn („Achte auf deine 2. Pause vor der 9. Stunde.“), 7:45 Stunden nach Dienstbeginn der Tagesabschluss am EC-Gerät (nur mit verkaufter Batterie) und beim automatischen Dienstende. Ist die Seite offen, zeigt sie den Hinweis selbst; ist sie zu, kommt er als Push-Nachricht vom Push-Dienst (Abschnitt 6). |
 
 ## 3. Aufbau
 
@@ -118,6 +118,7 @@ werden die Nachrichten vom Service Worker – ohne Firebase-Code, die Nachricht 
 | „Die Hälfte hast du geschafft“ | 50 % des eigenen Dienstes |
 | „Nur noch 1 Stunde“ | 420 Minuten |
 | „2. Pause“ | 525 Minuten (8:45 Stunden nach Dienstbeginn); wer die Schwelle verpasst, bekommt den Hinweis nur bis 570 Minuten nachgereicht. |
+| „Tagesabschluss am EC-Gerät“ | 465 Minuten (7:45 Stunden nach Dienstbeginn), nur wenn im Dienst eine Batterie verkauft wurde; wird die erste Batterie erst später gezählt, kommt er sofort. Einmal je Dienst. Per Push nur an Geräte mit `v` ≥ 3. |
 | „Dienst automatisch beendet“ | 645 Minuten (10:45 Stunden nach Dienstbeginn); der Push-Dienst trägt das Dienstende dabei auch gleich ein. |
 
 Ein Browser kann sich bei geschlossener Seite nicht selbst wecken. Die Hinweise zum

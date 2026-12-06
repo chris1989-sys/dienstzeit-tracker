@@ -43,6 +43,10 @@ const SHIFT_LAST_HOUR_MS = 7 * HOUR;
 const SHIFT_SECOND_BREAK_MS = 8 * HOUR + 45 * MINUTE;
 /** Danach kaeme sie zu spaet: 9 Stunden Arbeitszeit sind 9:30 Stunden nach Dienstbeginn erreicht. */
 const SHIFT_SECOND_BREAK_UNTIL_MS = 9 * HOUR + 30 * MINUTE;
+/** 7:45 Stunden nach Dienstbeginn: Tagesabschluss am EC-Geraet (nur, wenn eine Batterie verkauft wurde). */
+const SHIFT_EC_CLOSE_MS = 7 * HOUR + 45 * MINUTE;
+/** Erst Service Worker ab dieser Geraete-Fassung kennen die Erinnerung (aeltere verwerfen sie still). */
+const EC_CLOSE_MIN_DEVICE_VERSION = 3;
 /** Uhren-Toleranz zwischen Handy und Server. */
 const CLOCK_SKEW_MS = 15 * MINUTE;
 /**
@@ -216,10 +220,10 @@ function buildOffDutyMessage(fid, entry, toUid, friendUid, friendName, since, un
  * Baut den Hinweis zum eigenen Dienst fuer ein Web-Geraet.
  * type: "shiftHalf" | "shiftLastHour" | "shiftSecondBreak" | "shiftAutoEnded".
  */
-function buildShiftMessage(fid, type, toUid, start) {
+function buildShiftMessage(fid, type, toUid, start, extra = {}) {
   return {
     fid,
-    data: { type, to: toUid, start: String(start) },
+    data: { type, to: toUid, start: String(start), ...extra },
     webpush: webpush(type === 'shiftAutoEnded' ? PUSH_TTL_MS : SHIFT_PUSH_TTL_MS),
   };
 }
@@ -366,11 +370,12 @@ function createRelay({ db, messaging, log = console.log, now = Date.now, statusS
   // ------------------------------------------------- Hinweise zum eigenen Dienst (Web-App)
 
   /** Schickt einen Hinweis an alle Web-Geraete des Nutzers. Liefert die Zahl der Nachrichten. */
-  async function notifyOwn(uid, type, start) {
+  async function notifyOwn(uid, type, start, extra = {}, minVersion = 0) {
     let sent = 0;
     for (const [fid, entry] of await devicesOf(uid)) {
       if (entry.platform !== 'web') continue; // die Android-App meldet sich selbst
-      if (await sendToDevice(uid, fid, entry, buildShiftMessage(fid, type, uid, start))) sent += 1;
+      if (minVersion && !(Number(entry.v) >= minVersion)) continue;
+      if (await sendToDevice(uid, fid, entry, buildShiftMessage(fid, type, uid, start, extra))) sent += 1;
     }
     stats.pushes += sent;
     stats.shiftHints += sent;
@@ -401,13 +406,19 @@ function createRelay({ db, messaging, log = console.log, now = Date.now, statusS
     const memo = await memoFor(uid, value.start);
     const tick = evaluateShift(elapsed, memo.half === true, memo.lastHour === true, memo.secondBreak === true);
     if (tick.autoEnd) return autoEnd(uid, value, elapsed);
-    if (!tick.markHalf && !tick.markLastHour && !tick.markSecondBreak) return { sent: 0 };
+    const batterien = Number.isInteger(value.batterien) ? value.batterien : 0;
+    const ecClose = memo.ecClose !== true && batterien > 0 && elapsed >= SHIFT_EC_CLOSE_MS;
+    if (!tick.markHalf && !tick.markLastHour && !tick.markSecondBreak && !ecClose) return { sent: 0 };
 
     let sent = 0;
     const hints = [];
     if (tick.sendHalf) { sent += await notifyOwn(uid, 'shiftHalf', value.start); hints.push('Halbzeit'); }
     if (tick.sendLastHour) { sent += await notifyOwn(uid, 'shiftLastHour', value.start); hints.push('noch 1 Stunde'); }
     if (tick.sendSecondBreak) { sent += await notifyOwn(uid, 'shiftSecondBreak', value.start); hints.push('zweite Pause'); }
+    if (ecClose) {
+      sent += await notifyOwn(uid, 'shiftEcClose', value.start, { count: String(batterien) }, EC_CLOSE_MIN_DEVICE_VERSION);
+      hints.push('Tagesabschluss EC-Geraet');
+    }
     // Erst nach dem Versand abhaken (wie oben): lieber nach einem Ausfall nachholen als verlieren.
     const next = {
       start: value.start,
@@ -415,10 +426,11 @@ function createRelay({ db, messaging, log = console.log, now = Date.now, statusS
       lastHour: memo.lastHour === true || tick.markLastHour,
       secondBreak: memo.secondBreak === true || tick.markSecondBreak,
     };
+    if (memo.ecClose === true || ecClose) next.ecClose = true;
     memos.set(uid, next);
     await db.ref('shiftPush/' + uid).set(next);
     if (hints.length) log(`Hinweis zum Dienst (${hints.join(', ')}): ${sent} Nachricht(en)`);
-    return { sent, half: tick.markHalf, lastHour: tick.markLastHour, secondBreak: tick.markSecondBreak };
+    return { sent, half: tick.markHalf, lastHour: tick.markLastHour, secondBreak: tick.markSecondBreak, ecClose };
   }
 
   /** Automatisches Dienstende (10:45 Stunden nach Beginn) - samt Eintrag in die Sicherung der Schichten. */
@@ -603,6 +615,7 @@ function createRelay({ db, messaging, log = console.log, now = Date.now, statusS
 module.exports = {
   createRelay, buildMessage, buildOffDutyMessage, buildShiftMessage, isValidStatus, isShift, evaluateShift, tallyOf,
   START_FUTURE_MS, STATUS_SETTLE_MS, PANNEN_ARTEN, MITGLIEDER_ARTEN, OFF_DUTY_MIN_DEVICE_VERSION,
+  SHIFT_EC_CLOSE_MS, EC_CLOSE_MIN_DEVICE_VERSION,
   DUTY_MAX_MS, CLOCK_SKEW_MS, PUSH_TTL_MS, SHIFT_PUSH_TTL_MS, PUSH_STATE_KEEP_MS, MAX_DEVICES_PER_USER,
   SHIFT_HALF_MS, SHIFT_LAST_HOUR_MS, SHIFT_TARGET_MS, NEW_DEVICE_GRACE_MS, AUTO_END_NOTIFY_MAX_LATE_MS,
   SHIFT_SECOND_BREAK_MS, SHIFT_SECOND_BREAK_UNTIL_MS,

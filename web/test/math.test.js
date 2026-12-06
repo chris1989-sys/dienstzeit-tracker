@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MINUTE_MS, percent, barFraction, isOvertime, formatDuration, evaluate, isRunning,
-  formatTime, formatDate, formatShortDate, isSameDay,
+  formatTime, formatDate, formatShortDate, isSameDay, ecCloseDue, ecCloseText, EC_CLOSE_MS,
 } from '../src/shiftmath.js';
 import {
   isValidCode, randomCode, normalizeCode, formatCode, cleanName, isValidName, isOnDuty,
@@ -142,4 +142,16 @@ test('Benachrichtigungs-Einstellung: Unbekanntes wird zu „immer“', () => {
   assert.equal(notifyMode('off'), 'off');
   assert.equal(notifyMode('quatsch'), 'always');
   assert.equal(notifyMode(undefined), 'always');
+});
+
+test('Tagesabschluss am EC-Gerät: ab 7:45 Std., nur mit Batterie, bis zum automatischen Ende', () => {
+  assert.equal(EC_CLOSE_MS, min(465));
+  assert.equal(ecCloseDue(min(464), 1, false), false);
+  assert.equal(ecCloseDue(min(465), 1, false), true);
+  assert.equal(ecCloseDue(min(465), 0, false), false, 'ohne Batterie nie');
+  assert.equal(ecCloseDue(min(500), 3, true), false, 'schon gemeldet');
+  assert.equal(ecCloseDue(min(644), 1, false), true, 'kurz vor dem automatischen Dienstende noch');
+  assert.equal(ecCloseDue(min(645), 1, false), false);
+  assert.equal(ecCloseText(1), 'Heute wurde eine Batterie verkauft – denk an den Tagesabschluss am EC-Gerät.');
+  assert.equal(ecCloseText(3), 'Heute wurden 3 Batterien verkauft – denk an den Tagesabschluss am EC-Gerät.');
 });

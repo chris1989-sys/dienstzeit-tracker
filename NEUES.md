@@ -5,6 +5,9 @@ Neueste Version zuerst. Jede Version braucht hier einen Abschnitt `## <Version>`
 Web-App unter „Was ist neu?“ neben der Versionsnummer und auf der GitHub-Release-Seite.
 Punkte mit `[App]` erscheinen nur in der Android-App, Punkte mit `[Web]` nur in der Web-App.
 
+## 1.7.6
+- Batterie verkauft? 7:45 Stunden nach Dienstbeginn erinnert die App an den Tagesabschluss am EC-Gerät – nur in Diensten mit verkaufter Batterie. Wird die erste Batterie erst später gezählt, kommt die Erinnerung sofort.
+
 ## 1.7.5
 - [App] Für Freunde unsichtbar? In der Benachrichtigung zum laufenden Dienst steht dann in der Mitte der Knopf „Sichtbar“ – ein Tipp, und Freunde sehen dich wieder.
 

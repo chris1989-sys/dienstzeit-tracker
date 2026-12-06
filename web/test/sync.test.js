@@ -335,7 +335,7 @@ test('Benachrichtigungen: Gerät wird eingetragen, beim Ausschalten wieder ausge
   let fid = 'fid-1';
   const push = { wanted: () => allowed, fid: async () => fid };
   const d = await signedIn(backend, { push });
-  assert.deepEqual(backend.read('users/anna/devices'), { 'fid-1': { platform: 'web', v: 2, updatedAt: 4711 } });
+  assert.deepEqual(backend.read('users/anna/devices'), { 'fid-1': { platform: 'web', v: 3, updatedAt: 4711 } });
   assert.deepEqual(d.store.state.push, { wanted: false, fid: 'fid-1', uploaded: 'anna/fid-1' });
 
   // Der Browser bekommt eine neue Kennung: neuer Eintrag, der alte verschwindet.

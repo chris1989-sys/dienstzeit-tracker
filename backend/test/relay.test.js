@@ -498,6 +498,51 @@ test('Halbzeit und "noch 1 Stunde": je einmal, nur an die Web-Geraete des Nutzer
   assert.strictEqual(relay.stats.shiftHints, 4);
 });
 
+test('Tagesabschluss am EC-Geraet: 7:45 Std. nach Beginn, nur mit Batterie, nur an Web-Geraete ab Fassung 3', async () => {
+  const start = Date.now() - 8 * HOUR;
+  let value = await webUser(start);
+  await db.ref('users/anna/devices/fid-anna-web/v').set(3);
+  await db.ref('users/anna/devices/fid-anna-web2/v').set(2);
+  await db.ref('shiftPush/anna').set({ start, half: true, lastHour: true });
+  let clock = start + 7 * HOUR + 50 * MIN;
+  const messaging = fakeMessaging();
+  const relay = createRelay({ db, messaging, log: quiet, now: () => clock });
+
+  assert.deepStrictEqual(await relay.checkShift('anna', value), { sent: 0 }, 'ohne Batterie nichts');
+  value = await webUser(start, { batterien: 2 });
+  await db.ref('users/anna/devices/fid-anna-web/v').set(3);
+  await db.ref('users/anna/devices/fid-anna-web2/v').set(2);
+  clock = start + 7 * HOUR + 52 * MIN;
+  const result = await relay.checkShift('anna', value);
+  assert.strictEqual(result.ecClose, true);
+  assert.deepStrictEqual(messaging.fids(), ['fid-anna-web'], 'nur das Web-Geraet, das die Meldung kennt');
+  assert.deepStrictEqual(messaging.sent[0].data, { type: 'shiftEcClose', to: 'anna', start: String(start), count: '2' });
+  assert.deepStrictEqual((await db.ref('shiftPush/anna').get()).val(), { start, half: true, lastHour: true, secondBreak: false, ecClose: true });
+
+  // genau einmal - auch nach einem Neustart des Dienstes
+  clock = start + 8 * HOUR;
+  await relay.checkShift('anna', value);
+  await createRelay({ db, messaging, log: quiet, now: () => clock }).checkShift('anna', value);
+  assert.strictEqual(messaging.sent.length, 1);
+});
+
+test('Tagesabschluss: Batterie schon vorher verkauft - genau 7:45 Std. nach Beginn', async () => {
+  const start = Date.now() - 8 * HOUR;
+  const value = await webUser(start, { batterien: 1 });
+  await db.ref('users/anna/devices/fid-anna-web/v').set(3);
+  await db.ref('users/anna/devices/fid-anna-web2/v').set(3);
+  await db.ref('shiftPush/anna').set({ start, half: true, lastHour: true });
+  let clock = start + 7 * HOUR + 44 * MIN;
+  const messaging = fakeMessaging();
+  const relay = createRelay({ db, messaging, log: quiet, now: () => clock });
+  await relay.checkShift('anna', value);
+  assert.strictEqual(messaging.sent.length, 0, 'eine Minute vorher noch nichts');
+  clock = start + 7 * HOUR + 45 * MIN + 2000;
+  await relay.checkShift('anna', value);
+  assert.deepStrictEqual(messaging.fids(), ['fid-anna-web', 'fid-anna-web2']);
+  assert.strictEqual(messaging.sent[0].data.count, '1');
+});
+
 test('Erinnerung an die zweite Pause: 8:45 Stunden nach Dienstbeginn, einmal, nur an Web-Geraete', async () => {
   const start = Date.now() - 9 * HOUR;
   const value = await webUser(start);

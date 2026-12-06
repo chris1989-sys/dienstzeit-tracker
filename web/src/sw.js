@@ -7,6 +7,8 @@
 //
 // __VERSION__ und __FILES__ setzt das Bau-Skript (build.mjs) ein.
 
+import { EC_CLOSE_TITLE, ecCloseText } from './shiftmath.js';
+
 const VERSION = '__VERSION__';
 const FILES = __FILES__;
 const CACHE = 'dz-app-' + VERSION;
@@ -95,6 +97,11 @@ function noteFor(data, now) {
       return { title: 'Fast geschafft', body: 'Nur noch 1 Stunde, gleich ist Feierabend.', tag: 'dienst-' + start + '-stunde', url: '/' };
     case 'shiftSecondBreak':
       return { title: '2. Pause', body: 'Achte auf deine 2. Pause vor der 9. Stunde.', tag: 'dienst-' + start + '-pause', url: '/' };
+    case 'shiftEcClose': {
+      // seit Geräte-Fassung 3: 7:45 Std. nach Dienstbeginn, wenn eine Batterie verkauft wurde
+      const count = Number(data.count);
+      return { title: EC_CLOSE_TITLE, body: ecCloseText(count > 0 ? count : 1), tag: 'dienst-' + start + '-ec', url: '/' };
+    }
     case 'shiftAutoEnded':
       return {
         title: 'Dienst automatisch beendet',

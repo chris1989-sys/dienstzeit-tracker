@@ -135,7 +135,8 @@ sechsstelliger Freundescode (erste Ziffer nie 0).
     visible     true | false      Schalter „Für Freunde sichtbar“ (Abgleich zwischen Geräten)
     devices/<fid>                 ein Eintrag je Gerät, das Benachrichtigungen bekommen soll
         platform   "android" | "web" | "ios"
-        v          Fassung: welche Push-Nachrichten die App kennt (2 = auch "friendOffDuty"; fehlt = 1)
+        v          Fassung: welche Push-Nachrichten die App kennt (2 = auch "friendOffDuty",
+                   3 = auch "shiftEcClose"; fehlt = 1)
         updatedAt  Zeit des letzten Eintragens
     outgoing/<code>  Zeit         Merkliste: An diese Codes habe ich eine offene Anfrage geschickt
 
@@ -186,7 +187,8 @@ sechsstelliger Freundescode (erste Ziffer nie 0).
                                   gelöscht). Für Clients gesperrt.
 /shiftPush/<uid>                  Merkliste des Push-Dienstes („für diesen Dienst schon an 50 %,
                                   die letzte Stunde bzw. die zweite Pause erinnert“):
-                                  start, half, lastHour, secondBreak. Für Clients gesperrt.
+                                  start, half, lastHour, secondBreak, ecClose (nur wenn
+                                  gemeldet). Für Clients gesperrt.
 ```
 
 Datum und Dauer einer Schicht stehen nicht eigens in der Sicherung – sie ergeben sich aus
@@ -455,15 +457,17 @@ Web-App prüft deshalb der Push-Dienst alle 15 Sekunden die laufenden Dienste un
 und schickt an die **Web-Geräte** des Nutzers eine Daten-Nachricht:
 
 ```
-type  = "shiftHalf" | "shiftLastHour" | "shiftSecondBreak" | "shiftAutoEnded"
+type  = "shiftHalf" | "shiftLastHour" | "shiftSecondBreak" | "shiftEcClose" | "shiftAutoEnded"
 to    = <uid des Nutzers>
 start = <Dienstbeginn>
+count = <verkaufte Batterien>   (nur bei shiftEcClose)
 ```
 
 | Zeitpunkt | Nachricht | Was der Push-Dienst außerdem tut |
 | --- | --- | --- |
 | 240 Minuten (50 %) | `shiftHalf` | merkt es sich unter `/shiftPush/<uid>` |
 | 420 Minuten (eine Stunde vor Schluss) | `shiftLastHour` | ebenso |
+| 465 Minuten (7:45 Stunden), nur wenn `shift/<uid>/batterien` > 0 – sonst sobald die erste Batterie gezählt ist | `shiftEcClose` (Tagesabschluss am EC-Gerät) | ebenso; nur an Web-Geräte mit `v` ≥ 3 (ältere Service Worker verwerfen die Nachricht still, Safari entzieht dann die Erlaubnis) |
 | 525 Minuten (8:45 Stunden, zweite Pause) | `shiftSecondBreak` | ebenso |
 | 645 Minuten (10:45 Stunden) | `shiftAutoEnded` | trägt das Dienstende ein: `history/<uid>/<start>` mit `auto: true` (nur wenn der Nutzer die Schicht nicht schon selbst gesichert hat), löscht `shift/<uid>` und den Status für Freunde, der zu diesem Dienst gehört |
 
