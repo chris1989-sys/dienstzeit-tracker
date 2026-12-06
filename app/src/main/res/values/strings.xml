@@ -85,6 +85,8 @@
     <string name="notif_ongoing_title_collapsed">Dienst läuft · %1$d %% · Pannen: %2$d</string>
     <string name="notif_action_panne">Panne +1</string>
     <string name="notif_action_end">Dienstende</string>
+    <string name="notif_action_visible">Sichtbar</string>
+    <string name="notif_action_visible_description">Für Freunde wieder sichtbar machen</string>
     <string name="notif_ended_title">Dienst beendet</string>
     <string name="notif_ended_text">%1$s Std. · Pannen: %2$d · in der Historie gespeichert</string>
     <string name="notif_half_title">Halbzeit</string>
@@ -122,7 +124,7 @@
     <string name="help_update_title">Update lässt sich nicht installieren?</string>
     <string name="help_update_text">Beim ersten Update fragt Android, ob diese App andere Apps installieren darf. Erlaube das einmal und tippe danach auf „Aktualisieren“. Deine Historie bleibt dabei erhalten.</string>
     <string name="help_friends_title">Freunde im Dienst</string>
-    <string name="help_friends_text">Unter „Freunde“ kannst du dich freiwillig anmelden und dich über einen Freundescode mit anderen verbinden. Bestätigte Freunde sehen gegenseitig, wer gerade im Dienst ist. Mit dem Schalter „Für Freunde sichtbar“ bestimmst du jederzeit selbst, ob dein Dienst angezeigt wird.\n\nFür das iPhone gibt es dieselbe Funktion als Web-App unter dienstzeit-tracker.web.app – mit denselben Freunden.</string>
+    <string name="help_friends_text">Unter „Freunde“ kannst du dich freiwillig anmelden und dich über einen Freundescode mit anderen verbinden. Bestätigte Freunde sehen gegenseitig, wer gerade im Dienst ist. Mit dem Schalter „Für Freunde sichtbar“ bestimmst du jederzeit selbst, ob dein Dienst angezeigt wird. Ist er aus, steht in der Benachrichtigung zum laufenden Dienst der Knopf „Sichtbar“ – ein Tipp, und Freunde sehen dich wieder.\n\nFür das iPhone gibt es dieselbe Funktion als Web-App unter dienstzeit-tracker.web.app – mit denselben Freunden.</string>
     <string name="help_backup_title">Sicherung der Historie</string>
     <string name="help_backup_text">Bist du unter „Freunde“ mit Google angemeldet, wird jede abgeschlossene Schicht zusätzlich in deinem Konto gesichert. Auf einem neuen Handy oder nach einer Neuinstallation meldest du dich wieder an – die Historie kommt dann von selbst zurück.\n\nOhne Internet wird die Sicherung nachgeholt, sobald wieder Verbindung besteht. Solange steht auf der Startseite „Wird synchronisiert, sobald Verbindung besteht“. Andere Nutzer können deine Sicherung nicht lesen – auch Freunde nicht.</string>
     <string name="help_friends_button">Freunde öffnen</string>

@@ -168,6 +168,7 @@ class FriendsActivity : AppCompatActivity() {
                     }
                 }
                 launch { PresenceSync.changes.collect { render() } }
+                launch { FriendsPrefs.changes.collect { render() } }
                 launch { GoogleLogin.state.collect { onLoginState(it) } }
                 try {
                     Cloud.authState().collectLatest { current ->

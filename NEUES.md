@@ -5,6 +5,9 @@ Neueste Version zuerst. Jede Version braucht hier einen Abschnitt `## <Version>`
 Web-App unter „Was ist neu?“ neben der Versionsnummer und auf der GitHub-Release-Seite.
 Punkte mit `[App]` erscheinen nur in der Android-App, Punkte mit `[Web]` nur in der Web-App.
 
+## 1.7.5
+- [App] Für Freunde unsichtbar? In der Benachrichtigung zum laufenden Dienst steht dann in der Mitte der Knopf „Sichtbar“ – ein Tipp, und Freunde sehen dich wieder.
+
 ## 1.7.4
 - Dienstbeginn: Zuerst steht die nächste volle Stunde zur Wahl (09:30 bis 10:29 Uhr wird 10:00 Uhr), dann die gestempelte Uhrzeit, dann eine andere Uhrzeit.
 - „Was ist neu?“ neben der Versionsnummer zeigt, was sich in jeder Version geändert hat.

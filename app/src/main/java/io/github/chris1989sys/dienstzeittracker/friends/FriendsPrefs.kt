@@ -1,6 +1,8 @@
 package io.github.chris1989sys.dienstzeittracker.friends
 
 import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Lokale Einstellungen der Funktion "Freunde im Dienst". Maßgeblich für dieses Handy ist,
@@ -16,12 +18,18 @@ class FriendsPrefs(context: Context) {
     /** Das Konto ist eingerichtet (Freundescode und Name vorhanden). Erst dann wird abgeglichen. */
     var registered: Boolean
         get() = prefs.getBoolean(KEY_REGISTERED, false)
-        set(value) = prefs.edit().putBoolean(KEY_REGISTERED, value).apply()
+        set(value) {
+            prefs.edit().putBoolean(KEY_REGISTERED, value).apply()
+            _changes.value += 1
+        }
 
     /** Schalter "Für Freunde sichtbar". */
     var visible: Boolean
         get() = prefs.getBoolean(KEY_VISIBLE, true)
-        set(value) = prefs.edit().putBoolean(KEY_VISIBLE, value).apply()
+        set(value) {
+            prefs.edit().putBoolean(KEY_VISIBLE, value).apply()
+            _changes.value += 1
+        }
 
     var notifyMode: NotifyMode
         get() = NotifyMode.fromKey(prefs.getString(KEY_NOTIFY, null))
@@ -72,6 +80,7 @@ class FriendsPrefs(context: Context) {
             .putString(KEY_SYNCED_VISIBLE, "$uid/$visible")
             .putString(KEY_SYNCED_NOTIFY, "$uid/${notify.key}")
             .apply()
+        _changes.value += 1
     }
 
     /** Dienstbeginn, zu dem für diesen Freund zuletzt eine Meldung gezeigt wurde. */
@@ -91,17 +100,25 @@ class FriendsPrefs(context: Context) {
         prefs.edit().clear().apply()
     }
 
-    private companion object {
-        const val KEY_REGISTERED = "registered"
-        const val KEY_VISIBLE = "visible"
-        const val KEY_NOTIFY = "notify"
-        const val KEY_SYNCED_STATUS = "synced_status"
-        const val KEY_SYNCED_NOTIFY = "synced_notify"
-        const val KEY_SYNCED_VISIBLE = "synced_visible"
-        const val KEY_PUSH_ID = "push_id"
-        const val KEY_UPLOADED_DEVICE = "uploaded_device"
-        const val KEY_UPLOADED_DEVICE_AT = "uploaded_device_at"
-        const val KEY_NOTIFIED_PREFIX = "notified_"
-        const val KEY_OFF_NOTIFIED_PREFIX = "off_notified_"
+    companion object {
+        private val _changes = MutableStateFlow(0)
+
+        /**
+         * Zählt hoch, sobald sich "eingerichtet" oder "sichtbar" ändert – egal wo (App, Freunde-Seite,
+         * Knopf in der Dauerbenachrichtigung). Die Benachrichtigung und die Schalter zeichnen dann neu.
+         */
+        val changes: StateFlow<Int> = _changes
+
+        private const val KEY_REGISTERED = "registered"
+        private const val KEY_VISIBLE = "visible"
+        private const val KEY_NOTIFY = "notify"
+        private const val KEY_SYNCED_STATUS = "synced_status"
+        private const val KEY_SYNCED_NOTIFY = "synced_notify"
+        private const val KEY_SYNCED_VISIBLE = "synced_visible"
+        private const val KEY_PUSH_ID = "push_id"
+        private const val KEY_UPLOADED_DEVICE = "uploaded_device"
+        private const val KEY_UPLOADED_DEVICE_AT = "uploaded_device_at"
+        private const val KEY_NOTIFIED_PREFIX = "notified_"
+        private const val KEY_OFF_NOTIFIED_PREFIX = "off_notified_"
     }
 }

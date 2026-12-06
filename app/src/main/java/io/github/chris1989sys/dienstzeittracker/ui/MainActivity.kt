@@ -569,6 +569,12 @@ class MainActivity : AppCompatActivity() {
      * sichtbar" und wer gerade im Dienst ist (Verbindung nur, solange die Seite zu sehen ist).
      */
     private fun observeFriends() {
+        // "Sichtbar" aus der Dauerbenachrichtigung: Schalter gleich mitziehen.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                FriendsPrefs.changes.collect { renderFriends() }
+            }
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 try {

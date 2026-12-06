@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.view.View
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.TaskStackBuilder
@@ -14,6 +15,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import io.github.chris1989sys.dienstzeittracker.R
 import io.github.chris1989sys.dienstzeittracker.data.Shift
+import io.github.chris1989sys.dienstzeittracker.friends.Cloud
+import io.github.chris1989sys.dienstzeittracker.friends.FriendsPrefs
 import io.github.chris1989sys.dienstzeittracker.receiver.NotificationActionReceiver
 import io.github.chris1989sys.dienstzeittracker.ui.CarBar
 import io.github.chris1989sys.dienstzeittracker.ui.CountsActivity
@@ -62,7 +65,7 @@ object Notifications {
     /**
      * Dauerbenachrichtigung des Hintergrund-Dienstes: Fortschritt in Prozent, Balken mit Auto,
      * dazu (aufgeklappt) die Knöpfe "Panne +1" links und "Dienstende" rechts – ohne die App
-     * öffnen zu müssen.
+     * öffnen zu müssen. Ist man für Freunde unsichtbar, steht dazwischen "Sichtbar".
      */
     fun ongoing(context: Context, shift: Shift?, now: Long = System.currentTimeMillis()): Notification {
         val builder = NotificationCompat.Builder(context, CHANNEL_PROGRESS)
@@ -120,6 +123,19 @@ object Notifications {
             R.id.notif_btn_end,
             actionIntent(context, NotificationActionReceiver.ACTION_END_SHIFT, 202),
         )
+        if (hiddenFromFriends(context)) {
+            // Drei Knöpfe: die äußeren etwas schmaler, damit "Sichtbar" in die Mitte passt.
+            expanded.setViewVisibility(R.id.notif_btn_visible, View.VISIBLE)
+            expanded.setOnClickPendingIntent(
+                R.id.notif_btn_visible,
+                actionIntent(context, NotificationActionReceiver.ACTION_SHOW_TO_FRIENDS, 204),
+            )
+            val dp = context.resources.displayMetrics.density
+            val side = (12 * dp).toInt()
+            expanded.setInt(R.id.notif_btn_panne, "setMinWidth", (96 * dp).toInt())
+            expanded.setViewPadding(R.id.notif_btn_panne, side, 0, side, 0)
+            expanded.setViewPadding(R.id.notif_btn_end, side, 0, side, 0)
+        }
 
         return builder
             .setContentTitle(title)
@@ -128,6 +144,14 @@ object Notifications {
             .setCustomContentView(collapsed)
             .setCustomBigContentView(expanded)
             .build()
+    }
+
+    /** Angemeldet, Freunde eingerichtet, aber "Für Freunde sichtbar" aus. */
+    private fun hiddenFromFriends(context: Context): Boolean = try {
+        val prefs = FriendsPrefs(context)
+        prefs.registered && !prefs.visible && Cloud.uid != null
+    } catch (e: Exception) {
+        false // darf die Benachrichtigung nie verhindern
     }
 
     fun showHalf(context: Context) =

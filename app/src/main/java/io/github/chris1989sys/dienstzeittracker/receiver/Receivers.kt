@@ -6,6 +6,8 @@ import android.content.Intent
 import android.util.Log
 import io.github.chris1989sys.dienstzeittracker.core.Alarms
 import io.github.chris1989sys.dienstzeittracker.core.Notifications
+import io.github.chris1989sys.dienstzeittracker.friends.FriendsPrefs
+import io.github.chris1989sys.dienstzeittracker.friends.PresenceSync
 import io.github.chris1989sys.dienstzeittracker.service.ShiftService
 import io.github.chris1989sys.dienstzeittracker.shiftRepository
 import kotlinx.coroutines.CoroutineScope
@@ -38,8 +40,8 @@ class AlarmReceiver : BroadcastReceiver() {
 }
 
 /**
- * Knöpfe der Dauerbenachrichtigung: "Panne +1" und "Dienstende" wirken genau wie in der App,
- * ohne dass sie geöffnet werden muss. Dazu "Rückgängig" nach einem Dienstende.
+ * Knöpfe der Dauerbenachrichtigung: "Panne +1", "Dienstende" und "Sichtbar" (für Freunde) wirken
+ * genau wie in der App, ohne dass sie geöffnet werden muss. Dazu "Rückgängig" nach einem Dienstende.
  */
 class NotificationActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -52,6 +54,11 @@ class NotificationActionReceiver : BroadcastReceiver() {
                     // Der Dienst beobachtet die Datenbank und zeigt den neuen Stand sofort an.
                     ACTION_ADD_PANNE -> repository.changePannen(+1)
                     ACTION_END_SHIFT -> repository.endShift()?.let { Notifications.showEnded(app, it) }
+                    // Wie der Schalter "Für Freunde sichtbar"; die Benachrichtigung zeichnet sofort neu.
+                    ACTION_SHOW_TO_FRIENDS -> {
+                        FriendsPrefs(app).visible = true
+                        PresenceSync.request(app)
+                    }
                     ACTION_UNDO_END -> {
                         val id = intent.getLongExtra(EXTRA_SHIFT_ID, -1L)
                         if (id > 0) repository.undoEnd(id)
@@ -70,6 +77,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
         const val ACTION_ADD_PANNE = "io.github.chris1989sys.dienstzeittracker.action.ADD_PANNE"
         const val ACTION_END_SHIFT = "io.github.chris1989sys.dienstzeittracker.action.END_SHIFT"
         const val ACTION_UNDO_END = "io.github.chris1989sys.dienstzeittracker.action.UNDO_END"
+        const val ACTION_SHOW_TO_FRIENDS = "io.github.chris1989sys.dienstzeittracker.action.SHOW_TO_FRIENDS"
         const val EXTRA_SHIFT_ID = "shift_id"
     }
 }

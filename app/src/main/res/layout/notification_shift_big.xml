@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Dauerbenachrichtigung, aufgeklappt: Titel, Text, Balken mit Auto (als gezeichnetes Bild)
-     und die beiden Knöpfe. "Panne +1" steht links, "Dienstende" bewusst weit weg am rechten
-     Rand und in Rot, damit man sich nicht vertippt. -->
+     und die Knöpfe. "Panne +1" steht links, "Dienstende" bewusst weit weg am rechten
+     Rand und in Rot, damit man sich nicht vertippt. Ist man für Freunde unsichtbar, steht
+     dazwischen "Sichtbar" (sonst ausgeblendet). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -63,5 +64,26 @@
             android:textColor="@color/notif_button_end_text"
             android:textSize="15sp"
             android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/notif_btn_visible"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:layout_marginHorizontal="8dp"
+            android:layout_toStartOf="@id/notif_btn_end"
+            android:layout_toEndOf="@id/notif_btn_panne"
+            android:autoSizeMaxTextSize="15sp"
+            android:autoSizeMinTextSize="11sp"
+            android:autoSizeTextType="uniform"
+            android:background="@drawable/notif_button"
+            android:contentDescription="@string/notif_action_visible_description"
+            android:gravity="center"
+            android:maxLines="1"
+            android:paddingHorizontal="6dp"
+            android:text="@string/notif_action_visible"
+            android:textColor="@color/notif_button_text"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
     </RelativeLayout>
 </LinearLayout>

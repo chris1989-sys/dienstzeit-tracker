@@ -16,6 +16,7 @@ import androidx.core.content.ContextCompat
 import io.github.chris1989sys.dienstzeittracker.core.Notifications
 import io.github.chris1989sys.dienstzeittracker.core.ShiftMath
 import io.github.chris1989sys.dienstzeittracker.data.Shift
+import io.github.chris1989sys.dienstzeittracker.friends.FriendsPrefs
 import io.github.chris1989sys.dienstzeittracker.shiftRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,7 +59,8 @@ class ShiftService : Service() {
 
         val repository = shiftRepository
         scope.launch {
-            combine(repository.active, refresh) { shift, _ -> shift }.collectLatest { shift ->
+            // Neu zeichnen auch, wenn sich "Für Freunde sichtbar" ändert (Knopf "Sichtbar").
+            combine(repository.active, refresh, FriendsPrefs.changes) { shift, _, _ -> shift }.collectLatest { shift ->
                 if (shift == null) {
                     lastShift = null
                     stopForeground(STOP_FOREGROUND_REMOVE)

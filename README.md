@@ -62,7 +62,7 @@ Spätere Versionen findet die App selbst („Update verfügbar“) und installie
   als Sicherheitsnetz, Fortsetzen nach einem Neustart des Handys.
 - **Bedienung aus der Benachrichtigung**: Die Dauerbenachrichtigung zeigt den Balken mit dem
   Auto und hat die Knöpfe „Panne +1“ und „Dienstende“ (mit „Rückgängig“) – die App muss dafür
-  nicht geöffnet werden.
+  nicht geöffnet werden. Ist man für Freunde unsichtbar, steht dazwischen „Sichtbar“.
 - **Hilfe-Seite** mit direkten Sprüngen in die Benachrichtigungs- und Akku-Einstellungen.
 - **Update-Check** über die GitHub-Releases dieses Projekts.
 - **Freunde im Dienst** und **Sicherung der Historie im Konto** (beides freiwillig, nach
