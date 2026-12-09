@@ -112,7 +112,7 @@
     <!-- Hilfe -->
     <string name="help_title">Hilfe</string>
     <string name="help_times_title">Zeiten und Pausen</string>
-    <string name="help_times_text">100 % sind 8 Stunden seit Dienstbeginn – die 30 Minuten Pause sind darin schon enthalten.\n\nBis 9 Stunden Arbeitszeit gehören 30 Minuten Pause dazu, darüber 45 Minuten. Deshalb erinnert die App 8:45 Stunden nach Dienstbeginn an die 2. Pause.\n\nWurde im Dienst eine Batterie verkauft, erinnert die App 7:45 Stunden nach Dienstbeginn an den Tagesabschluss am EC-Gerät.\n\nNach 10 Stunden Arbeitszeit – das ist 10:45 Stunden nach Dienstbeginn – wird der Dienst automatisch beendet.</string>
+    <string name="help_times_text">100 % sind 8 Stunden seit Dienstbeginn – die 30 Minuten Pause sind darin schon enthalten.\n\nBis 9 Stunden Arbeitszeit gehören 30 Minuten Pause dazu, darüber 45 Minuten. Deshalb erinnert die App 8:45 Stunden nach Dienstbeginn an die 2. Pause.\n\nWurde im Dienst eine Batterie verkauft, erinnert die App 7:30 Stunden nach Dienstbeginn an den Tagesabschluss am EC-Gerät.\n\nNach 10 Stunden Arbeitszeit – das ist 10:45 Stunden nach Dienstbeginn – wird der Dienst automatisch beendet.</string>
     <string name="help_notif_title">Benachrichtigungen kommen nicht?</string>
     <string name="help_notif_text">Prüfe, ob Benachrichtigungen für die App erlaubt sind – auch die Kategorien „Laufender Dienst“ und „Hinweise zur Schicht“ sowie, falls du die Freunde-Funktion nutzt, „Freunde im Dienst“.</string>
     <string name="help_notif_button">Benachrichtigungs-Einstellungen öffnen</string>
@@ -342,6 +342,18 @@
     <string name="settings_mitglieder_arten_hint">Kind, Basis/Plus/Premium je Einzel und Partner, Upgrade auf Plus/Premium, dazu SEPA-Lastschrift</string>
     <string name="settings_explain">Mit Unterkategorien zeigt die Startseite nur die Summe. Ein Tipp darauf öffnet die Aufschlüsselung mit einem Zähler je Unterkategorie – auch in der Historie.</string>
     <string name="settings_sync_on">Deine Auswahl wird in deinem Konto gesichert und gilt auch auf deinen anderen Geräten.</string>
+    <string name="settings_autostart_title">Automatischer Dienstbeginn</string>
+    <string name="settings_autostart_text">Verbindet sich dein Handy mit dem gewählten Bluetooth-Gerät, bist du automatisch im Dienst – mit der nächstgelegenen vollen Stunde als Dienstbeginn. Eine Benachrichtigung sagt es dir; dort kannst du die Uhrzeit noch ändern. Innerhalb von 8 Stunden nach deinem letzten Dienstende passiert das nicht.</string>
+    <string name="settings_autostart_off">Aus</string>
+    <string name="settings_autostart_on">An: %1$s</string>
+    <string name="settings_autostart_choose">Gerät wählen</string>
+    <string name="autostart_dialog_title">Bluetooth-Gerät</string>
+    <string name="autostart_none">Keine gekoppelten Bluetooth-Geräte gefunden. Kopple das Gerät zuerst in den Bluetooth-Einstellungen des Handys.</string>
+    <string name="autostart_denied">Ohne die Erlaubnis „Geräte in der Nähe“ erkennt die App das Gerät nicht.</string>
+    <string name="notif_autostart_title">Automatisch im Dienst</string>
+    <string name="notif_autostart_text">Dienstbeginn %1$s Uhr</string>
+    <string name="notif_autostart_visible">für Freunde sichtbar</string>
+    <string name="notif_autostart_hidden">für Freunde nicht sichtbar</string>
     <string name="settings_sync_off">Nicht angemeldet: Die Auswahl gilt nur auf diesem Handy.</string>
 
     <string name="cat_weiterfahrt">Weiterfahrt möglich</string>

@@ -30,6 +30,16 @@
     <!-- Heruntergeladenes Update an den Android-Installationsdialog übergeben. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- Automatischer Dienstbeginn: erkennen, wann sich das Handy mit dem gewählten
+         Bluetooth-Gerät verbindet. Ab Android 12 die Erlaubnis "Geräte in der Nähe". -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-feature
+        android:name="android.hardware.bluetooth"
+        android:required="false" />
+
     <!-- Freunde im Dienst: Für die Google-Anmeldung muss die App herausfinden dürfen, welcher
          Browser die Anmeldeseite als Reiter über der App anzeigen kann ("Custom Tabs"). -->
     <queries>
@@ -158,6 +168,16 @@
         <receiver
             android:name=".receiver.NotificationActionReceiver"
             android:exported="false" />
+
+        <!-- Automatischer Dienstbeginn bei Verbindung mit dem gewählten Bluetooth-Gerät
+             (ACL_CONNECTED darf nur das System senden). -->
+        <receiver
+            android:name=".receiver.BluetoothReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+            </intent-filter>
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"

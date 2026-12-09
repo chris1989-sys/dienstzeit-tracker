@@ -159,6 +159,20 @@ class TallyAndStartTest {
     }
 
     @Test
+    fun `automatischer Dienstbeginn - Knoepfe und Ruhezeit`() {
+        fun show(t: Long) = ShiftMath.autoStartChoices(t, zone).map { clock(it) }
+        assertEquals(listOf("09:00", "09:47", "10:00"), show(at(9, 47, 30)))
+        assertEquals(listOf("09:00", "09:30", "10:00"), show(at(9, 30)))
+        assertEquals("naechste volle Stunde mehr als 30 Minuten voraus", listOf("09:00", "09:10"), show(at(9, 10)))
+        assertEquals(listOf("10:00"), show(at(10, 0, 20)))
+        assertEquals(at(0, 0, day = 4), ShiftMath.autoStartChoices(at(23, 50), zone).last())
+        assertTrue(ShiftMath.autoStartAllowed(null, at(6, 0)))
+        assertFalse("Heimfahrt nach Dienstende", ShiftMath.autoStartAllowed(at(15, 0), at(15, 20)))
+        assertFalse(ShiftMath.autoStartAllowed(at(15, 0), at(22, 59)))
+        assertTrue(ShiftMath.autoStartAllowed(at(15, 0), at(23, 0)))
+    }
+
+    @Test
     fun `freie Uhrzeit wird dem naechstgelegenen Tag zugeordnet`() {
         assertEquals(at(22, 0, day = 3), ShiftMath.resolveClock(22, 0, at(0, 30, day = 4), zone))
         assertEquals(at(0, 50, day = 4), ShiftMath.resolveClock(0, 50, at(0, 30, day = 4), zone))

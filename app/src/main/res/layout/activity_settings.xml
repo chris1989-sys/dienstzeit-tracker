@@ -128,6 +128,41 @@
                 android:paddingHorizontal="4dp"
                 android:textAppearance="?attr/textAppearanceBodySmall"
                 android:textColor="?android:attr/textColorSecondary" />
+
+            <!-- Automatischer Dienstbeginn bei Verbindung mit einem Bluetooth-Gerät -->
+            <com.google.android.material.card.MaterialCardView style="@style/HelpCard"
+                android:layout_marginTop="16dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        style="@style/HelpTitle"
+                        android:text="@string/settings_autostart_title" />
+
+                    <TextView
+                        style="@style/HelpText"
+                        android:text="@string/settings_autostart_text" />
+
+                    <TextView
+                        android:id="@+id/autoStartState"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:textAppearance="?attr/textAppearanceBodyLarge" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/autoStartButton"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="@string/settings_autostart_choose" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
     </ScrollView>
 </LinearLayout>

@@ -467,7 +467,7 @@ count = <verkaufte Batterien>   (nur bei shiftEcClose)
 | --- | --- | --- |
 | 240 Minuten (50 %) | `shiftHalf` | merkt es sich unter `/shiftPush/<uid>` |
 | 420 Minuten (eine Stunde vor Schluss) | `shiftLastHour` | ebenso |
-| 465 Minuten (7:45 Stunden), nur wenn `shift/<uid>/batterien` > 0 – sonst sobald die erste Batterie gezählt ist | `shiftEcClose` (Tagesabschluss am EC-Gerät) | ebenso; nur an Web-Geräte mit `v` ≥ 3 (ältere Service Worker verwerfen die Nachricht still, Safari entzieht dann die Erlaubnis) |
+| 450 Minuten (7:30 Stunden), nur wenn `shift/<uid>/batterien` > 0 – sonst sobald die erste Batterie gezählt ist | `shiftEcClose` (Tagesabschluss am EC-Gerät) | ebenso; nur an Web-Geräte mit `v` ≥ 3 (ältere Service Worker verwerfen die Nachricht still, Safari entzieht dann die Erlaubnis) |
 | 525 Minuten (8:45 Stunden, zweite Pause) | `shiftSecondBreak` | ebenso |
 | 645 Minuten (10:45 Stunden) | `shiftAutoEnded` | trägt das Dienstende ein: `history/<uid>/<start>` mit `auto: true` (nur wenn der Nutzer die Schicht nicht schon selbst gesichert hat), löscht `shift/<uid>` und den Status für Freunde, der zu diesem Dienst gehört |
 

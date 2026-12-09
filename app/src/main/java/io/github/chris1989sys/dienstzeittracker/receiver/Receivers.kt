@@ -4,7 +4,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import android.bluetooth.BluetoothDevice
+import android.os.Build
 import io.github.chris1989sys.dienstzeittracker.core.Alarms
+import io.github.chris1989sys.dienstzeittracker.core.AutoStart
 import io.github.chris1989sys.dienstzeittracker.core.Notifications
 import io.github.chris1989sys.dienstzeittracker.friends.FriendsPrefs
 import io.github.chris1989sys.dienstzeittracker.friends.PresenceSync
@@ -59,6 +62,11 @@ class NotificationActionReceiver : BroadcastReceiver() {
                         FriendsPrefs(app).visible = true
                         PresenceSync.request(app)
                     }
+                    // Knöpfe nach dem automatischen Dienstbeginn: Uhrzeit übernehmen
+                    ACTION_SET_START -> {
+                        val time = intent.getLongExtra(EXTRA_START, -1L)
+                        if (time > 0 && repository.correctStart(time) == null) Notifications.cancelAutoStarted(app)
+                    }
                     ACTION_UNDO_END -> {
                         val id = intent.getLongExtra(EXTRA_SHIFT_ID, -1L)
                         if (id > 0) repository.undoEnd(id)
@@ -79,6 +87,41 @@ class NotificationActionReceiver : BroadcastReceiver() {
         const val ACTION_UNDO_END = "io.github.chris1989sys.dienstzeittracker.action.UNDO_END"
         const val ACTION_SHOW_TO_FRIENDS = "io.github.chris1989sys.dienstzeittracker.action.SHOW_TO_FRIENDS"
         const val EXTRA_SHIFT_ID = "shift_id"
+        const val ACTION_SET_START = "io.github.chris1989sys.dienstzeittracker.action.SET_START"
+        const val EXTRA_START = "start"
+    }
+}
+
+/**
+ * Bluetooth-Verbindung aufgebaut: Ist es das in den Einstellungen gewählte Gerät, beginnt der
+ * Dienst automatisch (siehe AutoStart). Android schickt die Meldung nur mit der Erlaubnis
+ * "Geräte in der Nähe" – die fragt die Einstellungsseite bei der Auswahl des Geräts ab.
+ */
+class BluetoothReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != BluetoothDevice.ACTION_ACL_CONNECTED) return
+        val device: BluetoothDevice? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+        }
+        val address = try {
+            device?.address
+        } catch (e: SecurityException) {
+            null
+        }
+        val pending = goAsync()
+        val app = context.applicationContext
+        CoroutineScope(Dispatchers.Default).launch {
+            try {
+                AutoStart.onConnected(app, address)
+            } catch (e: Exception) {
+                Log.w("Receivers", "Automatischer Dienstbeginn fehlgeschlagen", e)
+            } finally {
+                pending.finish()
+            }
+        }
     }
 }
 

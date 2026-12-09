@@ -498,7 +498,7 @@ test('Halbzeit und "noch 1 Stunde": je einmal, nur an die Web-Geraete des Nutzer
   assert.strictEqual(relay.stats.shiftHints, 4);
 });
 
-test('Tagesabschluss am EC-Geraet: 7:45 Std. nach Beginn, nur mit Batterie, nur an Web-Geraete ab Fassung 3', async () => {
+test('Tagesabschluss am EC-Geraet: 7:30 Std. nach Beginn, nur mit Batterie, nur an Web-Geraete ab Fassung 3', async () => {
   const start = Date.now() - 8 * HOUR;
   let value = await webUser(start);
   await db.ref('users/anna/devices/fid-anna-web/v').set(3);
@@ -526,18 +526,18 @@ test('Tagesabschluss am EC-Geraet: 7:45 Std. nach Beginn, nur mit Batterie, nur 
   assert.strictEqual(messaging.sent.length, 1);
 });
 
-test('Tagesabschluss: Batterie schon vorher verkauft - genau 7:45 Std. nach Beginn', async () => {
+test('Tagesabschluss: Batterie schon vorher verkauft - genau 7:30 Std. nach Beginn', async () => {
   const start = Date.now() - 8 * HOUR;
   const value = await webUser(start, { batterien: 1 });
   await db.ref('users/anna/devices/fid-anna-web/v').set(3);
   await db.ref('users/anna/devices/fid-anna-web2/v').set(3);
   await db.ref('shiftPush/anna').set({ start, half: true, lastHour: true });
-  let clock = start + 7 * HOUR + 44 * MIN;
+  let clock = start + 7 * HOUR + 29 * MIN;
   const messaging = fakeMessaging();
   const relay = createRelay({ db, messaging, log: quiet, now: () => clock });
   await relay.checkShift('anna', value);
   assert.strictEqual(messaging.sent.length, 0, 'eine Minute vorher noch nichts');
-  clock = start + 7 * HOUR + 45 * MIN + 2000;
+  clock = start + 7 * HOUR + 30 * MIN + 2000;
   await relay.checkShift('anna', value);
   assert.deepStrictEqual(messaging.fids(), ['fid-anna-web', 'fid-anna-web2']);
   assert.strictEqual(messaging.sent[0].data.count, '1');

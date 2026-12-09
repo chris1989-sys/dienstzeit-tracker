@@ -144,10 +144,10 @@ test('Benachrichtigungs-Einstellung: Unbekanntes wird zu „immer“', () => {
   assert.equal(notifyMode(undefined), 'always');
 });
 
-test('Tagesabschluss am EC-Gerät: ab 7:45 Std., nur mit Batterie, bis zum automatischen Ende', () => {
-  assert.equal(EC_CLOSE_MS, min(465));
-  assert.equal(ecCloseDue(min(464), 1, false), false);
-  assert.equal(ecCloseDue(min(465), 1, false), true);
+test('Tagesabschluss am EC-Gerät: ab 7:30 Std., nur mit Batterie, bis zum automatischen Ende', () => {
+  assert.equal(EC_CLOSE_MS, min(450));
+  assert.equal(ecCloseDue(min(449), 1, false), false);
+  assert.equal(ecCloseDue(min(450), 1, false), true);
   assert.equal(ecCloseDue(min(465), 0, false), false, 'ohne Batterie nie');
   assert.equal(ecCloseDue(min(500), 3, true), false, 'schon gemeldet');
   assert.equal(ecCloseDue(min(644), 1, false), true, 'kurz vor dem automatischen Dienstende noch');

@@ -37,8 +37,8 @@ object ShiftMath {
     const val SECOND_BREAK_MS = SECOND_BREAK_MIN * MINUTE_MS
     const val SECOND_BREAK_UNTIL_MS = SECOND_BREAK_UNTIL_MIN * MINUTE_MS
 
-    /** 7:45 Stunden nach Dienstbeginn: Erinnerung an den Tagesabschluss am EC-Gerät. */
-    const val EC_CLOSE_MIN = 465L
+    /** 7:30 Stunden nach Dienstbeginn: Erinnerung an den Tagesabschluss am EC-Gerät. */
+    const val EC_CLOSE_MIN = 450L
     const val EC_CLOSE_MS = EC_CLOSE_MIN * MINUTE_MS
     const val AUTO_END_MS = AUTO_END_MIN * MINUTE_MS
 
@@ -121,12 +121,32 @@ object ShiftMath {
     }
 
     /**
-     * Erinnerung an den Tagesabschluss am EC-Gerät: ab 7:45 Stunden nach Dienstbeginn, aber nur,
+     * Erinnerung an den Tagesabschluss am EC-Gerät: ab 7:30 Stunden nach Dienstbeginn, aber nur,
      * wenn in dieser Schicht eine Batterie verkauft wurde – wird die erste Batterie erst später
      * gezählt, kommt sie sofort. Einmal je Schicht.
      */
     fun ecCloseDue(elapsedMs: Long, batterien: Int, notified: Boolean): Boolean =
         !notified && batterien > 0 && elapsedMs >= EC_CLOSE_MS && elapsedMs < AUTO_END_MS
+
+    /**
+     * Automatischer Dienstbeginn per Bluetooth: nicht, solange das letzte Dienstende keine
+     * 8 Stunden her ist – sonst ginge man etwa auf der Heimfahrt gleich wieder in den Dienst.
+     */
+    const val AUTO_START_REST_MS = 8 * 60 * MINUTE_MS
+
+    fun autoStartAllowed(lastEnd: Long?, now: Long): Boolean = lastEnd == null || now - lastEnd >= AUTO_START_REST_MS
+
+    /**
+     * Knöpfe nach dem automatischen Dienstbeginn: vorherige volle Stunde, jetzt, nächste volle
+     * Stunde – die nur, wenn sie höchstens 30 Minuten voraus liegt (weiter geht ein Dienstbeginn
+     * nicht in die Zukunft). Doppelte Uhrzeiten fallen weg.
+     */
+    fun autoStartChoices(now: Long, zone: ZoneId = ZoneId.systemDefault()): List<Long> {
+        val hour = local(now, zone).withMinute(0)
+        val previous = hour.toInstant().toEpochMilli()
+        val next = hour.plusHours(1).toInstant().toEpochMilli()
+        return listOf(previous, floorMinute(now), next).filter { it - now <= START_FUTURE_MS }.distinct()
+    }
 
     // ------------------------------------------------------------- Dienstbeginn korrigieren
 

@@ -38,6 +38,7 @@ object Notifications {
     private const val ID_ENDED = 5
     private const val ID_SECOND_BREAK = 6
     private const val ID_EC_CLOSE = 7
+    private const val ID_AUTO_START = 8
 
     /** So lange bleibt "Dienst beendet – Rückgängig" nach einem Dienstende aus der Benachrichtigung stehen. */
     private const val ENDED_TIMEOUT_MS = 2 * 60_000L
@@ -148,12 +149,52 @@ object Notifications {
     }
 
     /** Angemeldet, Freunde eingerichtet, aber "Für Freunde sichtbar" aus. */
-    private fun hiddenFromFriends(context: Context): Boolean = try {
+    private fun hiddenFromFriends(context: Context): Boolean = friendsVisible(context) == false
+
+    /** "Für Freunde sichtbar" – oder null, wenn Freunde nicht eingerichtet sind. */
+    private fun friendsVisible(context: Context): Boolean? = try {
         val prefs = FriendsPrefs(context)
-        prefs.registered && !prefs.visible && Cloud.uid != null
+        if (prefs.registered && Cloud.uid != null) prefs.visible else null
     } catch (e: Exception) {
-        false // darf die Benachrichtigung nie verhindern
+        null // darf die Benachrichtigung nie verhindern
     }
+
+    /**
+     * Nach dem automatischen Dienstbeginn (Bluetooth): Dienstbeginn, Sichtbarkeit für Freunde und
+     * je ein Knopf für vorherige volle Stunde, jetzt und nächste volle Stunde.
+     */
+    fun showAutoStarted(context: Context, start: Long, choices: List<Long>) {
+        val clock = SimpleDateFormat("HH:mm", Locale.GERMANY)
+        var text = context.getString(R.string.notif_autostart_text, clock.format(Date(start)))
+        friendsVisible(context)?.let {
+            text += " · " + context.getString(if (it) R.string.notif_autostart_visible else R.string.notif_autostart_hidden)
+        }
+        val builder = NotificationCompat.Builder(context, CHANNEL_HINTS)
+            .setSmallIcon(R.drawable.ic_stat_car)
+            .setColor(ContextCompat.getColor(context, R.color.brand_yellow))
+            .setContentTitle(context.getString(R.string.notif_autostart_title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setAutoCancel(true)
+            .setContentIntent(openApp(context))
+        choices.forEachIndexed { index, time ->
+            val intent = Intent(context, NotificationActionReceiver::class.java)
+                .setAction(NotificationActionReceiver.ACTION_SET_START)
+                .putExtra(NotificationActionReceiver.EXTRA_START, time)
+            val pending = PendingIntent.getBroadcast(
+                context,
+                210 + index,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            builder.addAction(0, clock.format(Date(time)), pending)
+        }
+        post(context, ID_AUTO_START, builder.build())
+    }
+
+    fun cancelAutoStarted(context: Context) = NotificationManagerCompat.from(context).cancel(ID_AUTO_START)
 
     fun showHalf(context: Context) =
         showHint(context, ID_HALF, context.getString(R.string.notif_half_title), context.getString(R.string.notif_half_text))
@@ -170,7 +211,7 @@ object Notifications {
             context.getString(R.string.notif_second_break_text),
         )
 
-    /** 7:45 Stunden nach Dienstbeginn, wenn eine Batterie verkauft wurde: Tagesabschluss am EC-Gerät. */
+    /** 7:30 Stunden nach Dienstbeginn, wenn eine Batterie verkauft wurde: Tagesabschluss am EC-Gerät. */
     fun showEcClose(context: Context, batterien: Int) =
         showHint(
             context,

@@ -43,8 +43,8 @@ const SHIFT_LAST_HOUR_MS = 7 * HOUR;
 const SHIFT_SECOND_BREAK_MS = 8 * HOUR + 45 * MINUTE;
 /** Danach kaeme sie zu spaet: 9 Stunden Arbeitszeit sind 9:30 Stunden nach Dienstbeginn erreicht. */
 const SHIFT_SECOND_BREAK_UNTIL_MS = 9 * HOUR + 30 * MINUTE;
-/** 7:45 Stunden nach Dienstbeginn: Tagesabschluss am EC-Geraet (nur, wenn eine Batterie verkauft wurde). */
-const SHIFT_EC_CLOSE_MS = 7 * HOUR + 45 * MINUTE;
+/** 7:30 Stunden nach Dienstbeginn: Tagesabschluss am EC-Geraet (nur, wenn eine Batterie verkauft wurde). */
+const SHIFT_EC_CLOSE_MS = 7 * HOUR + 30 * MINUTE;
 /** Erst Service Worker ab dieser Geraete-Fassung kennen die Erinnerung (aeltere verwerfen sie still). */
 const EC_CLOSE_MIN_DEVICE_VERSION = 3;
 /** Uhren-Toleranz zwischen Handy und Server. */

@@ -57,7 +57,7 @@ Spätere Versionen findet die App selbst („Update verfügbar“) und installie
 - **Hinweise** bei 50 % („Die Hälfte hast du geschafft, weiter so.“), nach 420 Minuten
   („Nur noch 1 Stunde, gleich ist Feierabend.“) und 8:45 Stunden nach Dienstbeginn
   („Achte auf deine 2. Pause vor der 9. Stunde.“). Wurde im Dienst eine Batterie verkauft,
-  erinnert die App 7:45 Stunden nach Dienstbeginn an den Tagesabschluss am EC-Gerät (wird die
+  erinnert die App 7:30 Stunden nach Dienstbeginn an den Tagesabschluss am EC-Gerät (wird die
   erste Batterie erst später gezählt, sofort).
 - **Historie** aller Schichten (Datum, Beginn, Ende, Dauer und Zähler), unbegrenzt gespeichert.
 - **Zuverlässig im Hintergrund**: Vordergrund-Dienst mit Dauerbenachrichtigung, System-Wecker
@@ -65,6 +65,11 @@ Spätere Versionen findet die App selbst („Update verfügbar“) und installie
 - **Bedienung aus der Benachrichtigung**: Die Dauerbenachrichtigung zeigt den Balken mit dem
   Auto und hat die Knöpfe „Panne +1“ und „Dienstende“ (mit „Rückgängig“) – die App muss dafür
   nicht geöffnet werden. Ist man für Freunde unsichtbar, steht dazwischen „Sichtbar“.
+- **Automatischer Dienstbeginn per Bluetooth** (nur Android, Einstellungen): Verbindet sich das
+  Handy mit dem gewählten Gerät und läuft kein Dienst, beginnt einer mit der nächstgelegenen
+  vollen Stunde. Eine Benachrichtigung zeigt Beginn und Sichtbarkeit für Freunde und bietet die
+  vorherige volle Stunde, die aktuelle Uhrzeit und die nächste volle Stunde (höchstens 30 Minuten
+  voraus) an. Nicht innerhalb von 8 Stunden nach dem letzten Dienstende.
 - **Hilfe-Seite** mit direkten Sprüngen in die Benachrichtigungs- und Akku-Einstellungen.
 - **Update-Check** über die GitHub-Releases dieses Projekts.
 - **Freunde im Dienst** und **Sicherung der Historie im Konto** (beides freiwillig, nach

@@ -5,6 +5,10 @@ Neueste Version zuerst. Jede Version braucht hier einen Abschnitt `## <Version>`
 Web-App unter „Was ist neu?“ neben der Versionsnummer und auf der GitHub-Release-Seite.
 Punkte mit `[App]` erscheinen nur in der Android-App, Punkte mit `[Web]` nur in der Web-App.
 
+## 1.7.7
+- Die Erinnerung an den Tagesabschluss am EC-Gerät kommt 15 Minuten früher: 7:30 Stunden nach Dienstbeginn.
+- [App] Automatischer Dienstbeginn: In den Einstellungen ein Bluetooth-Gerät wählen – verbindet sich das Handy damit, bist du mit der nächstgelegenen vollen Stunde im Dienst. Die Benachrichtigung zeigt, ob du für Freunde sichtbar bist, und bietet die vorherige volle Stunde, die aktuelle Uhrzeit und die nächste volle Stunde an.
+
 ## 1.7.6
 - Batterie verkauft? 7:45 Stunden nach Dienstbeginn erinnert die App an den Tagesabschluss am EC-Gerät – nur in Diensten mit verkaufter Batterie. Wird die erste Batterie erst später gezählt, kommt die Erinnerung sofort.
 

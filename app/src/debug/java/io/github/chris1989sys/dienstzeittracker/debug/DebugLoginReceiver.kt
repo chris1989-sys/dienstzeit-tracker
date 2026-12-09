@@ -73,6 +73,18 @@ class DebugLoginReceiver : BroadcastReceiver() {
                         io.github.chris1989sys.dienstzeittracker.friends.FriendPush.handle(context.applicationContext, data)
                         Log.i(TAG, "Push nachgestellt: ${data["type"]}")
                     }
+                    ACTION_AUTOSTART_DEVICE -> {
+                        // Gerät für den automatischen Dienstbeginn festlegen (ohne echtes Bluetooth)
+                        val address = intent.getStringExtra("address")
+                        val prefs = io.github.chris1989sys.dienstzeittracker.core.AutoStartPrefs(context)
+                        if (address == null) prefs.clear() else prefs.set(address, intent.getStringExtra("name") ?: address)
+                        Log.i(TAG, "Gerät für den automatischen Dienstbeginn: $address")
+                    }
+                    ACTION_BT_CONNECTED -> {
+                        // Bluetooth-Verbindung nachstellen
+                        val started = io.github.chris1989sys.dienstzeittracker.core.AutoStart.onConnected(context, intent.getStringExtra("address"))
+                        Log.i(TAG, "Bluetooth-Verbindung nachgestellt: Dienst begonnen = $started")
+                    }
                     ACTION_BACKEND -> {
                         val edit = context.getSharedPreferences(DebugBackend.PREFS, Context.MODE_PRIVATE).edit().clear()
                         for (key in DebugBackend.TEXT_KEYS) intent.getStringExtra(key)?.let { edit.putString(key, it) }
@@ -95,6 +107,8 @@ class DebugLoginReceiver : BroadcastReceiver() {
         const val ACTION_STATE = "io.github.chris1989sys.dienstzeittracker.debug.STATE"
         const val ACTION_PUSH = "io.github.chris1989sys.dienstzeittracker.debug.PUSH"
         const val ACTION_BACKEND = "io.github.chris1989sys.dienstzeittracker.debug.BACKEND"
+        const val ACTION_AUTOSTART_DEVICE = "io.github.chris1989sys.dienstzeittracker.debug.AUTOSTART_DEVICE"
+        const val ACTION_BT_CONNECTED = "io.github.chris1989sys.dienstzeittracker.debug.BT_CONNECTED"
     }
 }
 
