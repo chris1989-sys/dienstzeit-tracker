@@ -163,8 +163,9 @@ class TallyAndStartTest {
         fun show(t: Long) = ShiftMath.autoStartChoices(t, zone).map { clock(it) }
         assertEquals(listOf("09:00", "09:47", "10:00"), show(at(9, 47, 30)))
         assertEquals(listOf("09:00", "09:30", "10:00"), show(at(9, 30)))
-        assertEquals("naechste volle Stunde mehr als 30 Minuten voraus", listOf("09:00", "09:10"), show(at(9, 10)))
-        assertEquals(listOf("10:00"), show(at(10, 0, 20)))
+        assertEquals("naechste volle Stunde mehr als 30 Minuten voraus: noch eine vorherige", listOf("08:00", "09:00", "09:10"), show(at(9, 10)))
+        assertEquals("genau zur vollen Stunde", listOf("08:00", "09:00", "10:00"), show(at(10, 0, 20)))
+        assertEquals("ueber Mitternacht zurueck", listOf("23:00", "00:00", "00:10"), show(at(0, 10, day = 4)))
         assertEquals(at(0, 0, day = 4), ShiftMath.autoStartChoices(at(23, 50), zone).last())
         assertTrue(ShiftMath.autoStartAllowed(null, at(6, 0)))
         assertFalse("Heimfahrt nach Dienstende", ShiftMath.autoStartAllowed(at(15, 0), at(15, 20)))

@@ -68,8 +68,9 @@ Spätere Versionen findet die App selbst („Update verfügbar“) und installie
 - **Automatischer Dienstbeginn per Bluetooth** (nur Android, Einstellungen): Verbindet sich das
   Handy mit dem gewählten Gerät und läuft kein Dienst, beginnt einer mit der nächstgelegenen
   vollen Stunde. Eine Benachrichtigung zeigt Beginn und Sichtbarkeit für Freunde und bietet die
-  vorherige volle Stunde, die aktuelle Uhrzeit und die nächste volle Stunde (höchstens 30 Minuten
-  voraus) an. Nicht innerhalb von 8 Stunden nach dem letzten Dienstende.
+  vorherige volle Stunde, die aktuelle Uhrzeit und die nächste volle Stunde an. Liegt die mehr als
+  30 Minuten voraus, kommt stattdessen eine weitere vorherige volle Stunde (um 09:10: 08:00, 09:00,
+  09:10). Nicht innerhalb von 8 Stunden nach dem letzten Dienstende.
 - **Hilfe-Seite** mit direkten Sprüngen in die Benachrichtigungs- und Akku-Einstellungen.
 - **Update-Check** über die GitHub-Releases dieses Projekts.
 - **Freunde im Dienst** und **Sicherung der Historie im Konto** (beides freiwillig, nach

@@ -137,15 +137,22 @@ object ShiftMath {
     fun autoStartAllowed(lastEnd: Long?, now: Long): Boolean = lastEnd == null || now - lastEnd >= AUTO_START_REST_MS
 
     /**
-     * Knöpfe nach dem automatischen Dienstbeginn: vorherige volle Stunde, jetzt, nächste volle
-     * Stunde – die nur, wenn sie höchstens 30 Minuten voraus liegt (weiter geht ein Dienstbeginn
-     * nicht in die Zukunft). Doppelte Uhrzeiten fallen weg.
+     * Immer drei Knöpfe nach dem automatischen Dienstbeginn, nach Uhrzeit sortiert: vorherige volle
+     * Stunde, jetzt, nächste volle Stunde. Liegt die nächste volle Stunde mehr als 30 Minuten voraus
+     * (weiter geht ein Dienstbeginn nicht in die Zukunft) oder ist es gerade eine volle Stunde,
+     * kommen stattdessen weitere vorherige volle Stunden dazu: um 09:10 also 08:00, 09:00, 09:10.
      */
     fun autoStartChoices(now: Long, zone: ZoneId = ZoneId.systemDefault()): List<Long> {
-        val hour = local(now, zone).withMinute(0)
-        val previous = hour.toInstant().toEpochMilli()
+        var hour = local(now, zone).withMinute(0)
         val next = hour.plusHours(1).toInstant().toEpochMilli()
-        return listOf(previous, floorMinute(now), next).filter { it - now <= START_FUTURE_MS }.distinct()
+        val out = mutableListOf(hour.toInstant().toEpochMilli(), floorMinute(now))
+        if (next - now <= START_FUTURE_MS) out += next
+        val choices = out.distinct().toMutableList()
+        while (choices.size < 3) {
+            hour = hour.minusHours(1)
+            choices += hour.toInstant().toEpochMilli()
+        }
+        return choices.sorted()
     }
 
     // ------------------------------------------------------------- Dienstbeginn korrigieren

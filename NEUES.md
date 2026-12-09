@@ -5,6 +5,9 @@ Neueste Version zuerst. Jede Version braucht hier einen Abschnitt `## <Version>`
 Web-App unter „Was ist neu?“ neben der Versionsnummer und auf der GitHub-Release-Seite.
 Punkte mit `[App]` erscheinen nur in der Android-App, Punkte mit `[Web]` nur in der Web-App.
 
+## 1.7.8
+- [App] Automatischer Dienstbeginn: Die Benachrichtigung hat immer drei Uhrzeiten. Liegt die nächste volle Stunde mehr als 30 Minuten voraus, kommt stattdessen eine weitere vorherige – um 09:10 also 08:00, 09:00 und 09:10.
+
 ## 1.7.7
 - Die Erinnerung an den Tagesabschluss am EC-Gerät kommt 15 Minuten früher: 7:30 Stunden nach Dienstbeginn.
 - [App] Automatischer Dienstbeginn: In den Einstellungen ein Bluetooth-Gerät wählen – verbindet sich das Handy damit, bist du mit der nächstgelegenen vollen Stunde im Dienst. Die Benachrichtigung zeigt, ob du für Freunde sichtbar bist, und bietet die vorherige volle Stunde, die aktuelle Uhrzeit und die nächste volle Stunde an.
